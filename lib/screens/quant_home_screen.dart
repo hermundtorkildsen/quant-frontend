@@ -1,11 +1,17 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../auth/auth_expired_handler.dart';
 import '../features/calculators/screens/calculators_screen.dart';
 import 'create_recipe_screen.dart';
 import 'my_recipes_screen.dart';
 import '../auth/auth_gate.dart';
 import '../backend/quant_backend.dart';
 import 'inbox_screen.dart';
+import 'pizza_recipe_preview.dart';
 
 /// Home screen for the Quant app - entry point with main actions.
 class QuantHomeScreen extends StatefulWidget {
@@ -21,6 +27,58 @@ class QuantHomeScreen extends StatefulWidget {
 
 class _QuantHomeScreenState extends State<QuantHomeScreen> {
   int _inboxCount = 0;
+  static const _pizzaTransfer = MethodChannel('quant/pizza_transfer');
+  bool _receivingPizza = false;
+  bool _pizzaWaiting = false;
+
+  bool get _canReceivePizza =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_canReceivePizza) return;
+    _pizzaTransfer.setMethodCallHandler((call) async {
+      if (call.method == 'recipeAvailable') unawaited(_receivePizza());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_receivePizza());
+    });
+  }
+
+  @override
+  void dispose() {
+    if (_canReceivePizza) _pizzaTransfer.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _receivePizza() async {
+    if (_receivingPizza) {
+      _pizzaWaiting = true;
+      return;
+    }
+    _receivingPizza = true;
+    try {
+      final bytes = await _pizzaTransfer.invokeMethod<Uint8List>('takeRecipe');
+      if (!mounted || bytes == null) return;
+      await openPizzaRecipePreview(context, bytes);
+    } on MissingPluginException {
+      // The handoff is available only in the matching Android build.
+    } catch (error) {
+      if (!mounted) return;
+      if (await maybeHandleAuthExpired(context, error) || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error is FormatException
+            ? error.message : 'Kunne ikke åpne pizzaoppskriften.')),
+      );
+    } finally {
+      _receivingPizza = false;
+      if (mounted && _pizzaWaiting) {
+        _pizzaWaiting = false;
+        unawaited(_receivePizza());
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
