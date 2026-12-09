@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../auth/auth_expired_handler.dart';
 import '../backend/quant_backend.dart';
+import '../models/pizza_recipe_transfer.dart';
 import '../models/recipe.dart';
 import 'recipe_edit_screen.dart';
 
@@ -20,52 +22,47 @@ class _ImportFromFileScreenState extends State<ImportFromFileScreen> {
   bool _loading = false;
 
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      withData: true,
-    );
-
-    if (result == null || result.files.isEmpty) {
-      return;
-    }
-
-    final file = result.files.first;
-
-    final Uint8List? bytes = file.bytes;
-    final String? name = file.name;
-
-    if (bytes == null || name == null) {
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-    });
-
+    if (_loading) return;
+    setState(() => _loading = true);
     try {
-      final Recipe recipe =
-      await quantBackend.importRecipeFromFile(bytes, name);
+      final result = await FilePicker.platform.pickFiles(withData: true);
+      if (!mounted || result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      final Uint8List? bytes = file.bytes;
+      if (bytes == null) return;
+      final name = file.name;
+      if (name.toLowerCase().endsWith('.json')) {
+        final draft = PizzaRecipeTransfer.decode(bytes);
+        Future<void> ensureUnique() async {
+          if (PizzaRecipeTransfer.alreadyImported(draft, await quantBackend.getAllRecipes())) {
+            throw const FormatException('Denne pizzaoppskriften er allerede importert.');
+          }
+        }
+        await ensureUnique();
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => RecipeEditScreen(
+              recipe: draft, isImportReview: true, beforeSave: ensureUnique,
+            ),
+          ),
+        );
+        return;
+      }
 
+      final Recipe recipe = await quantBackend.importRecipeFromFile(bytes, name);
       if (!mounted) return;
-
       Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => RecipeEditScreen(recipe: recipe),
-        ),
+        MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: recipe)),
       );
     } catch (e) {
       if (!mounted) return;
-
+      if (await maybeHandleAuthExpired(context, e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Import feilet: $e'),
-        ),
+        SnackBar(content: Text(e is FormatException ? e.message : 'Import feilet: $e')),
       );
     } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 

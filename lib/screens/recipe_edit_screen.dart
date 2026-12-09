@@ -14,10 +14,12 @@ class RecipeEditScreen extends StatefulWidget {
     super.key,
     required this.recipe,
     this.isImportReview = false,
+    this.beforeSave,
   });
 
   final Recipe recipe;
   final bool isImportReview;
+  final Future<void> Function()? beforeSave;
 
   @override
   State<RecipeEditScreen> createState() => _RecipeEditScreenState();
@@ -139,7 +141,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   }
 
   Future<void> _onSave() async {
-    if (!_formKey.currentState!.validate()) {
+    if (_isSaving || !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -221,6 +223,8 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         viewCount: widget.recipe.viewCount,
       );
 
+      await widget.beforeSave?.call();
+      if (!mounted) return;
       final savedRecipe = await quantBackend.saveRecipe(updatedRecipe);
 
       if (!mounted) return;
