@@ -168,10 +168,9 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
     _recipesFuture = quantBackend.getAllRecipes();
     // Determine if current user is admin (read-only in app).
     quantBackend.getMe().then((me) {
-      final username = (me['username'] ?? '').toString().toLowerCase().trim();
       if (!mounted) return;
       setState(() {
-        _isAdmin = username == 'admin';
+        _isAdmin = me['admin'] == true;
       });
     }).catchError((_) {
       // ignore – default false
@@ -274,11 +273,13 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
           if (snapshot.hasError) {
             // Auth expired → send til login
             WidgetsBinding.instance.addPostFrameCallback((_) async {
-              await maybeHandleAuthExpired(context, snapshot.error!);
+              if (mounted) await maybeHandleAuthExpired(context, snapshot.error!);
             });
 
-            // Vis en “tom” placeholder mens vi navigerer
-            return const SizedBox.shrink();
+            return Center(child: TextButton(
+              onPressed: _reloadRecipes,
+              child: const Text('Kunne ikke hente oppskrifter. Prøv igjen'),
+            ));
           }
 
           _cachedRecipes ??= (snapshot.data ?? const []);
@@ -586,6 +587,7 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
 
               final recipe = filtered[index - 1];
               return _RecipeListTile(
+                key: ValueKey(recipe.id),
                 recipe: recipe,
                 canMutate: !_isAdmin,
                 onRecipeChanged: (updated) {
@@ -874,76 +876,6 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
     );
   }
 
-  Future<void> _toggleFavorite(Recipe recipe) async {
-    if (_isAdmin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Admin-bruker kan ikke endre oppskrifter.')),
-      );
-      return;
-    }
-
-    final next = !recipe.isFavorite;
-
-    final updated = Recipe(
-      id: recipe.id,
-      title: recipe.title,
-      description: recipe.description,
-      servings: recipe.servings,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      metadata: recipe.metadata,
-      sharedFromUsername: recipe.sharedFromUsername,
-      isFavorite: next,
-      isPinned: recipe.isPinned,
-      favoritedAt: next ? DateTime.now() : null,
-      pinnedAt: recipe.pinnedAt,
-    );
-
-    try {
-      await quantBackend.saveRecipe(updated);
-      _reloadRecipes();
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kunne ikke lagre favoritt: $e')),
-      );
-    }
-  }
-
-  Future<void> _togglePinned(Recipe recipe) async {
-    if (_isAdmin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Admin-bruker kan ikke endre oppskrifter.')),
-      );
-      return;
-    }
-
-    final next = !recipe.isPinned;
-
-    final updated = Recipe(
-      id: recipe.id,
-      title: recipe.title,
-      description: recipe.description,
-      servings: recipe.servings,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      metadata: recipe.metadata,
-      sharedFromUsername: recipe.sharedFromUsername,
-      isFavorite: recipe.isFavorite,
-      isPinned: next,
-      favoritedAt: recipe.favoritedAt,
-      pinnedAt: next ? DateTime.now() : null,
-    );
-
-    try {
-      await quantBackend.saveRecipe(updated);
-      _reloadRecipes();
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kunne ikke lagre festet: $e')),
-      );
-    }
-  }
-
 }
 
 class _RecipeSearchBar extends StatelessWidget {
@@ -1134,6 +1066,7 @@ Widget _buildRecipeLeadingImage(BuildContext context, String? imageUrl) {
 
 class _RecipeListTile extends StatefulWidget {
   const _RecipeListTile({
+    super.key,
     required this.recipe,
     required this.onRecipeChanged,
     required this.onRecipeDeleted,
@@ -1164,43 +1097,26 @@ class _RecipeListTileState extends State<_RecipeListTile> {
   @override
   void didUpdateWidget(covariant _RecipeListTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.recipe.id != widget.recipe.id) {
+    if (!_isSaving || oldWidget.recipe.id != widget.recipe.id) {
       _isFavorite = widget.recipe.isFavorite;
       _isPinned = widget.recipe.isPinned;
     }
   }
 
-  Future<void> _save({required bool favorite, required bool pinned}) async {
-    final now = DateTime.now();
-
-    final updated = Recipe(
-      id: widget.recipe.id,
-      title: widget.recipe.title,
-      description: widget.recipe.description,
-      servings: widget.recipe.servings,
-      ingredients: widget.recipe.ingredients,
-      steps: widget.recipe.steps,
-      metadata: widget.recipe.metadata,
-      sharedFromUsername: widget.recipe.sharedFromUsername,
-      isFavorite: favorite,
-      isPinned: pinned,
-      favoritedAt: favorite ? (widget.recipe.favoritedAt ?? now) : null,
-      pinnedAt: pinned ? (widget.recipe.pinnedAt ?? now) : null,
-    );
-
-    // Optimistic UI: oppdater parent sin liste uten full reload
-    widget.onRecipeChanged(updated);
-
+  Future<void> _saveFlag({required bool pin, required bool value}) async {
     try {
-      await quantBackend.saveRecipe(updated);
-    } catch (e) {
-      // Revert visuelt ved å oppdatere parent tilbake til original
-      widget.onRecipeChanged(widget.recipe);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Kunne ikke lagre: $e')),
-        );
-      }
+      final result = await quantBackend.setRecipeFlag(widget.recipe.id, pin: pin, value: value);
+      if (!mounted) return;
+      _isFavorite = result.isFavorite;
+      _isPinned = result.isPinned;
+      widget.onRecipeChanged(result);
+    } catch (error) {
+      if (!mounted || await maybeHandleAuthExpired(context, error) || !mounted) return;
+      _isFavorite = widget.recipe.isFavorite;
+      _isPinned = widget.recipe.isPinned;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kunne ikke lagre endringen. Prøv igjen.')),
+      );
     }
   }
 
@@ -1219,7 +1135,7 @@ class _RecipeListTileState extends State<_RecipeListTile> {
       _isSaving = true;
     });
 
-    await _save(favorite: next, pinned: _isPinned);
+    await _saveFlag(pin: false, value: next);
 
     if (mounted) {
       setState(() => _isSaving = false);
@@ -1241,7 +1157,7 @@ class _RecipeListTileState extends State<_RecipeListTile> {
       _isSaving = true;
     });
 
-    await _save(favorite: _isFavorite, pinned: next);
+    await _saveFlag(pin: true, value: next);
 
     if (mounted) {
       setState(() => _isSaving = false);
@@ -1770,7 +1686,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         final messageController = TextEditingController();
 
         return AlertDialog(
-          title: const Text('Del i app'),
+          scrollable: true,
+          title: Text(_scale.changed
+              ? 'Del originalen (${_recipe.servings} porsjoner)'
+              : 'Del i app'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1949,47 +1868,19 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
 
   Future<void> _duplicateRecipe() async {
-    try {
-      // Create a new recipe with copied content and new ID
-      final copiedRecipe = Recipe(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: 'Kopi av ${_recipe.title}',
-        description: _recipe.description,
-        servings: _recipe.servings,
-        ingredients: _recipe.ingredients,
-        steps: _recipe.steps,
-        metadata: _recipe.metadata != null
-            ? RecipeMetadata(
-                sourceUrl: _recipe.metadata!.sourceUrl,
-                author: _recipe.metadata!.author,
-                language: _recipe.metadata!.language,
-                categories: List<String>.from(_recipe.metadata!.categories),
-                imageUrl: _recipe.metadata!.imageUrl,
-                calculatorId: _recipe.metadata!.calculatorId,
-                importMethod: _recipe.metadata!.importMethod,
-              )
-            : null,
-      );
-
-      // Save the copied recipe
-      final savedRecipe = await quantBackend.saveRecipe(copiedRecipe);
-
-      if (!mounted) return;
-
-      // Navigate to edit screen for the new recipe
-      await Navigator.of(context).push<Recipe>(
-        MaterialPageRoute(
-          builder: (_) => RecipeEditScreen(recipe: savedRecipe),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Kunne ikke duplisere oppskrift: $e'),
-        ),
-      );
-    }
+    // A duplicate is a draft. The server creates its ID on explicit save.
+    final draft = Recipe(
+      id: '',
+      title: 'Kopi av ${_recipe.title}',
+      description: _recipe.description,
+      servings: _recipe.servings,
+      ingredients: _recipe.ingredients,
+      steps: _recipe.steps,
+      metadata: _recipe.metadata,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: draft)),
+    );
   }
 
   Future<void> _onTapDelete() async {

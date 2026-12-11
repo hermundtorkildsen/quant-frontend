@@ -42,7 +42,7 @@ class _ImportFromFileScreenState extends State<ImportFromFileScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: recipe)),
+        MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: recipe, isImportReview: true)),
       );
     } catch (e) {
       if (!mounted) return;

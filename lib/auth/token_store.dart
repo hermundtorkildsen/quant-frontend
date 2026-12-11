@@ -10,7 +10,16 @@ class TokenStore {
 
   Future<String?> getToken() => _storage.read(key: _key);
 
-  Future<void> setToken(String token) => _storage.write(key: _key, value: token);
+  int _revision = 0;
+  int get revision => _revision;
 
-  Future<void> clear() => _storage.delete(key: _key);
+  Future<void> setToken(String token) {
+    _revision++;
+    return _storage.write(key: _key, value: token);
+  }
+
+  Future<void> clear() {
+    _revision++;
+    return _storage.delete(key: _key);
+  }
 }

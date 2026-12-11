@@ -3,7 +3,6 @@ import 'package:http/http.dart' as http;
 
 import '../api/api_exceptions.dart';
 
-import 'package:flutter/foundation.dart';
 
 class AuthApi {
   AuthApi({required this.baseUrl, http.Client? httpClient})
@@ -28,8 +27,6 @@ class AuthApi {
       }),
     );
 
-    debugPrint('AUTH CALL: ${uri.toString()} -> ${res.statusCode}');
-    debugPrint('AUTH BODY: ${res.body}');
 
     if (res.statusCode != 200) {
       throw _toApiException(

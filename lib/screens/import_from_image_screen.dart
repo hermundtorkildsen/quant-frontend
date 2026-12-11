@@ -42,7 +42,7 @@ class _ImportFromImageScreenState extends State<ImportFromImageScreen> {
 
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => RecipeEditScreen(recipe: recipe),
+          builder: (_) => RecipeEditScreen(recipe: recipe, isImportReview: true),
         ),
       );
     } catch (e) {

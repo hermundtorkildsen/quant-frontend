@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -28,6 +27,12 @@ class ImportFromUrlScreen extends StatefulWidget {
   State<ImportFromUrlScreen> createState() => _ImportFromUrlScreenState();
 }
 
+bool validRecipeUrl(String input) {
+  final uri = Uri.tryParse(input);
+  return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.hasAuthority && uri.host.isNotEmpty && uri.userInfo.isEmpty;
+}
+
 class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
   late final WebViewController _controller;
   late final TextEditingController _urlController;
@@ -39,6 +44,8 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
   String _currentUrl = '';
 
   int _attempt = 0;
+  int _navigation = 0;
+  bool _scheduled = false;
   bool _importTriggered = false;
   DateTime? _extractStart;
 
@@ -52,7 +59,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
 
     _initializeWebView();
 
-    if (widget.initialUrl.isNotEmpty) {
+    if (validRecipeUrl(widget.initialUrl)) {
       _controller.loadRequest(Uri.parse(widget.initialUrl));
       setState(() => _isLoading = true);
     }
@@ -69,7 +76,12 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (request) => validRecipeUrl(request.url)
+              ? NavigationDecision.navigate : NavigationDecision.prevent,
           onPageStarted: (String url) {
+            if (!mounted) return;
+            _navigation++;
+            _scheduled = false;
             setState(() {
               _isLoading = true;
               _isExtracting = false;
@@ -81,6 +93,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
             _extractStart = null;
           },
           onPageFinished: (String url) {
+            if (!mounted || !validRecipeUrl(url) || url != _currentUrl) return;
             setState(() {
               _currentUrl = url;
               _isLoading = false;
@@ -107,7 +120,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
       return;
     }
 
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    if (!validRecipeUrl(url)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('URL må starte med http:// eller https://')),
       );
@@ -124,14 +137,13 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
     _attempt = 0;
     _importTriggered = false;
 
+    _navigation++;
+    _scheduled = false;
     _controller.loadRequest(Uri.parse(url));
-    setState(() => _isExtracting = true);
-    _extractStart = null;
-    _scheduleExtract();
   }
 
   void _scheduleExtract() {
-    if (_importTriggered) return;
+    if (_importTriggered || _scheduled) return;
 
     _extractStart ??= DateTime.now();
 
@@ -159,11 +171,16 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
 
     const pollDelay = Duration(milliseconds: 900);
 
+    _scheduled = true;
+    final page = _navigation;
     Future.delayed(pollDelay, () async {
+      if (page != _navigation) return;
       if (!mounted) return;
       if (_importTriggered) return;
 
-      await _extractRecipeData();
+      await _extractRecipeData(page);
+      if (page != _navigation) return;
+      _scheduled = false;
 
       if (!_importTriggered) {
         _scheduleExtract();
@@ -172,13 +189,13 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
   }
 
 
-  Future<void> _extractRecipeData() async {
+  Future<void> _extractRecipeData(int page) async {
     if (_importTriggered) return;
     _attempt++;
 
     try {
       final result = await _controller.runJavaScriptReturningResult(_jsExtractRecipe(hard: _attempt >= 3));
-      if (!mounted) return;
+      if (!mounted || page != _navigation) return;
 
       final decoded = _decodeWebViewJson(result);
 
@@ -233,41 +250,30 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
         });
       }
 
-      if (kDebugMode) {
-        final len = textToImport.length;
-        final head = len > 0 ? textToImport.substring(0, len > 600 ? 600 : len) : '';
-        final tail = len > 600 ? textToImport.substring(len - 600) : textToImport;
-
-        debugPrint('=== URL_IMPORT_PAYLOAD ===');
-        debugPrint('url=$sourceUrl');
-        debugPrint('kind=$kind');
-        debugPrint('len=$len');
-        debugPrint('HEAD_START\n$head\nHEAD_END');
-        debugPrint('TAIL_START\n$tail\nTAIL_END');
-      }
 
       final recipe = await quantBackend.importRecipeFromText(
         textToImport,
         sourceUrl: sourceUrl,
       );
 
-      if (!mounted) return;
+      if (!mounted || page != _navigation) return;
 
       Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: recipe)),
+        MaterialPageRoute(builder: (_) => RecipeEditScreen(recipe: recipe, isImportReview: true)),
       );
 
-      if (!mounted) return;
+      if (!mounted || page != _navigation) return;
       setState(() {
         _isImporting = false;
         _isExtracting = false;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || page != _navigation) return;
 
+      _importTriggered = true;
       final handled = await maybeHandleAuthExpired(context, e);
-      if (handled) return;
+      if (handled || !mounted || page != _navigation) return;
 
       // Keep extracting state off on hard failure.
       setState(() {

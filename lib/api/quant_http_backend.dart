@@ -15,9 +15,18 @@ class QuantBackendHttp implements QuantBackend {
   final TokenStore _tokenStore;
 
   Future<T> _guardAuth<T>(Future<T> Function() action) async {
+    final revision = _tokenStore.revision;
+    void checkSession() {
+      if (revision != _tokenStore.revision) {
+        throw StateError('Økten er endret. Prøv igjen.');
+      }
+    }
     try {
-      return await action();
+      final result = await action();
+      checkSession();
+      return result;
     } on AuthExpiredException {
+      checkSession();
       await _tokenStore.clear();
       rethrow;
     }
@@ -80,8 +89,12 @@ class QuantBackendHttp implements QuantBackend {
 
   @override
   Future<void> declineShare(String shareId) async {
-    await _apiClient.declineShare(shareId);
+    await _guardAuth(() => _apiClient.declineShare(shareId));
   }
+
+  @override
+  Future<Recipe> setRecipeFlag(String id, {required bool pin, required bool value}) =>
+      _guardAuth(() async => _dtoToRecipe(await _apiClient.setRecipeFlag(id, pin: pin, value: value)));
 
   @override
   Future<Recipe> markViewed(String recipeId) {

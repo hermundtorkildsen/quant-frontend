@@ -41,7 +41,7 @@ class QuantApiClient {
       );
     }
 
-    final List<dynamic> jsonList = jsonDecode(response.body) as List<dynamic>;
+    final List<dynamic> jsonList = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
     return jsonList
         .map((json) => RecipeDto.fromJson(json as Map<String, dynamic>))
         .toList();
@@ -69,7 +69,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -94,7 +94,7 @@ class QuantApiClient {
     if (response.statusCode == 400) {
       // backend: { error: "validation_error", message: "...", details: {field: msg}}
       try {
-        final decoded = jsonDecode(response.body);
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         if (decoded is Map<String, dynamic>) {
           final detailsRaw = decoded["details"];
           if (detailsRaw is Map<String, dynamic>) {
@@ -133,7 +133,7 @@ class QuantApiClient {
     }
 
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -191,7 +191,7 @@ class QuantApiClient {
       String message = 'Failed to share recipe';
 
       try {
-        final decoded = jsonDecode(response.body);
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         if (decoded is Map<String, dynamic>) {
           final backendMessage = decoded['message']?.toString();
           if (backendMessage != null && backendMessage.trim().isNotEmpty) {
@@ -209,6 +209,20 @@ class QuantApiClient {
   /// Mark a recipe as viewed (increments viewCount and updates lastViewedAt).
   ///
   /// POST /api/recipes/{id}/view
+  Future<RecipeDto> setRecipeFlag(String id, {required bool pin, required bool value}) async {
+    final action = pin ? 'pin' : 'favorite';
+    final response = await _http.put(
+      Uri.parse('$baseUrl/api/recipes/${Uri.encodeComponent(id)}/$action'),
+      headers: await _authHeaders(json: true),
+      body: jsonEncode({(pin ? 'pinned' : 'favorite'): value}),
+    );
+    _throwIfUnauthorized(response);
+    if (response.statusCode != 200) {
+      throw Exception('Kunne ikke lagre endringen.');
+    }
+    return RecipeDto.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
   Future<RecipeDto> markViewed(String id) async {
     final uri = Uri.parse('$baseUrl/api/recipes/$id/view');
     final response = await _http.post(
@@ -228,7 +242,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -247,7 +261,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return json;
   }
 
@@ -272,7 +286,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -291,7 +305,7 @@ class QuantApiClient {
       ),
     );
 
-    final streamedResponse = await request.send();
+    final streamedResponse = await _http.send(request);
     final response = await http.Response.fromStream(streamedResponse);
 
     _throwIfUnauthorized(response);
@@ -302,7 +316,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -327,7 +341,7 @@ class QuantApiClient {
       ),
     );
 
-    final streamed = await request.send();
+    final streamed = await _http.send(request);
     final response = await http.Response.fromStream(streamed);
 
     _throwIfUnauthorized(response);
@@ -338,7 +352,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 
@@ -360,7 +374,7 @@ class QuantApiClient {
 
     // prøv å hente message fra backend JSON, men ikke swallow vår egen throw
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         msg = (decoded["message"] as String?) ?? msg;
       }
@@ -386,7 +400,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return json['count'] as int;
   }
 
@@ -406,7 +420,7 @@ class QuantApiClient {
       );
     }
 
-    final List<dynamic> jsonList = jsonDecode(response.body);
+    final List<dynamic> jsonList = jsonDecode(utf8.decode(response.bodyBytes));
     return jsonList.cast<Map<String, dynamic>>();
   }
 
@@ -425,7 +439,7 @@ class QuantApiClient {
       );
     }
 
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
   }
 

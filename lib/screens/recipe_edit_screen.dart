@@ -61,7 +61,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
     _editableIngredients = widget.recipe.ingredients
         .map((ing) => _EditableIngredient(
-          amount: ing.amount?.toString() ?? '',
+          amount: ing.amount?.toString().replaceFirst('.', ',') ?? '',
           unit: ing.unit ?? '',
           item: ing.item,
           notes: ing.notes ?? '',
@@ -113,6 +113,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   }
 
   Future<bool> _onWillPop() async {
+    if (_isSaving) return false;
     if (!_hasUnsavedChanges) {
       return true;
     }
@@ -140,6 +141,13 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     return shouldPop ?? false;
   }
 
+  static double? _amount(String input) {
+    final text = input.trim().replaceAll(',', '.');
+    if (text.endsWith('.')) return null;
+    final number = double.tryParse(text);
+    return number != null && number.isFinite && number >= 0 ? number : null;
+  }
+
   Future<void> _onSave() async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;
@@ -153,7 +161,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       // Build ingredients from editable model
       final ingredients = _editableIngredients
           .map((editable) => Ingredient(
-                amount: double.tryParse(editable.amount.trim()),
+                amount: _amount(editable.amount),
                 unit: editable.unit.trim().isEmpty
                     ? null
                     : editable.unit.trim(),
@@ -258,7 +266,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Kunne ikke lagre oppskrift: $e'),
+          content: Text(e is FormatException ? e.message : 'Kunne ikke lagre oppskriften. Kontroller feltene og prøv igjen.'),
         ),
       );
     } finally {
@@ -380,8 +388,8 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                       validator: (value) {
                         if (value != null && value.trim().isNotEmpty) {
                           final servings = int.tryParse(value.trim());
-                          if (servings == null || servings <= 0) {
-                            return 'Må være et positivt heltall';
+                          if (servings == null || servings <= 0 || servings > 2147483647) {
+                            return 'Bruk 1–2 147 483 647';
                           }
                         }
                         return null;
@@ -422,11 +430,16 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 final index = entry.key;
                 final ingredient = entry.value;
                 return _EditableIngredientWidget(
+                  key: ingredient.rowKey,
                   ingredient: ingredient,
                   sectionSuggestions: _existingSections(),
                   onChanged: (updated) {
                     setState(() {
-                      _editableIngredients[index] = updated;
+                      ingredient.amount = updated.amount;
+                      ingredient.unit = updated.unit;
+                      ingredient.item = updated.item;
+                      ingredient.notes = updated.notes;
+                      ingredient.section = updated.section;
                       _hasUnsavedChanges = true;
                     });
                   },
@@ -467,10 +480,13 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 final index = entry.key;
                 final step = entry.value;
                 return _EditableStepWidget(
+                  key: step.rowKey,
                   step: step,
+                  number: index + 1,
                   onChanged: (updated) {
                     setState(() {
-                      _editableSteps[index] = updated;
+                      step.instruction = updated.instruction;
+                      step.notes = updated.notes;
                       _hasUnsavedChanges = true;
                     });
                   },
@@ -508,6 +524,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 }
 
 class _EditableIngredient {
+  final Key rowKey = UniqueKey();
   _EditableIngredient({
     required this.amount,
     required this.unit,
@@ -525,6 +542,7 @@ class _EditableIngredient {
 
 class _EditableIngredientWidget extends StatelessWidget {
   const _EditableIngredientWidget({
+    super.key,
     required this.ingredient,
     required this.sectionSuggestions,
     required this.onChanged,
@@ -552,12 +570,16 @@ class _EditableIngredientWidget extends StatelessWidget {
                   flex: 2,
                   child: TextFormField(
                     initialValue: ingredient.amount,
+                    validator: (value) => value != null && value.trim().isNotEmpty &&
+                            _RecipeEditScreenState._amount(value) == null
+                        ? 'Ugyldig mengde'
+                        : null,
                       decoration: const InputDecoration(
                       labelText: 'Mengde',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (value) {
                       onChanged(_EditableIngredient(
                         amount: value,
@@ -665,6 +687,7 @@ class _EditableIngredientWidget extends StatelessWidget {
 }
 
 class _EditableStep {
+  final Key rowKey = UniqueKey();
   _EditableStep({
     required this.stepNumber,
     required this.instruction,
@@ -678,12 +701,15 @@ class _EditableStep {
 
 class _EditableStepWidget extends StatelessWidget {
   const _EditableStepWidget({
+    super.key,
     required this.step,
+    required this.number,
     required this.onChanged,
     required this.onDelete,
   });
 
   final _EditableStep step;
+  final int number;
   final void Function(_EditableStep) onChanged;
   final VoidCallback onDelete;
 
@@ -699,7 +725,7 @@ class _EditableStepWidget extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  'Steg ${step.stepNumber}',
+                  'Steg $number',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,

@@ -63,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const QuantHomeScreen()),
       );
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -103,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _loading ? null : _doLogin,
                 child: _loading
                     ? const Text('...')
-                    : const Text('Log inn'),
+                    : const Text('Logg inn'),
               ),
             ),
 

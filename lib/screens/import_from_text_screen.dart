@@ -276,20 +276,18 @@ Server med grønnsaker eller salat.''';
     try {
       final sourceUrl = _sourceUrlController.text.trim();
 
-      debugPrint('IMPORT TEXT START: ${rawText.substring(0, rawText.length.clamp(0, 300))}');
 
       final recipe = await quantBackend.importRecipeFromText(
         rawText,
         sourceUrl: sourceUrl.isEmpty ? null : sourceUrl,
       );
 
-      debugPrint('SECTIONS: ${recipe.ingredients.map((i) => i.section).toSet()}');
 
       if (!mounted) return;
 
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => RecipeEditScreen(recipe: recipe),
+          builder: (_) => RecipeEditScreen(recipe: recipe, isImportReview: true),
         ),
       );
     } catch (e) {

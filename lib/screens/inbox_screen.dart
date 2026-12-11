@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../backend/quant_backend.dart'; // gir access til global quantBackend
-import '../models/recipe.dart';
+import '../auth/auth_expired_handler.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({super.key});
@@ -14,6 +14,8 @@ class _InboxScreenState extends State<InboxScreen> {
   bool _loading = true;
   bool _loadedOnce = false;
   bool _changed = false;
+  bool _failed = false;
+  final _pending = <String>{};
 
   @override
   void initState() {
@@ -30,8 +32,9 @@ class _InboxScreenState extends State<InboxScreen> {
         _loading = false;
         _loadedOnce = true;
       });
-    } catch (_) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || await maybeHandleAuthExpired(context, error) || !mounted) return;
+      _failed = true;
       setState(() {
         _loading = false;
         _loadedOnce = true;
@@ -39,20 +42,32 @@ class _InboxScreenState extends State<InboxScreen> {
     }
   }
 
-  Future<void> _accept(String shareId) async {
-    final Recipe recipe = await quantBackend.acceptShare(shareId);
-
-    setState(() {
-      _shares.removeWhere((s) => s['id'] == shareId);
-    });
-
-    _changed = true;
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Oppskrift lagt til i Mine oppskrifter")),
-    );
+  Future<bool> _respond(String id, {required bool accept}) async {
+    if (!_pending.add(id)) return false;
+    try {
+      if (accept) {
+        await quantBackend.acceptShare(id);
+      } else {
+        await quantBackend.declineShare(id);
+      }
+      if (!mounted) return false;
+      setState(() {
+        _shares.removeWhere((item) => item['id'] == id);
+        _changed = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(accept ? 'Oppskrift lagt til i Mine oppskrifter' : 'Deling avslått')),
+      );
+      return true;
+    } catch (error) {
+      if (!mounted || await maybeHandleAuthExpired(context, error) || !mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kunne ikke oppdatere delingen. Prøv igjen.')),
+      );
+      return false;
+    } finally {
+      _pending.remove(id);
+    }
   }
 
   Future<void> _openShareDetails(Map<String, dynamic> share) async {
@@ -102,7 +117,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       child: OutlinedButton(
                         onPressed: () async {
                           Navigator.of(sheetContext).pop();
-                          await _decline(shareId);
+                          await _respond(shareId, accept: false);
                         },
                         child: const Text("Avslå"),
                       ),
@@ -112,7 +127,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       child: FilledButton(
                         onPressed: () async {
                           Navigator.of(sheetContext).pop();
-                          await _accept(shareId);
+                          await _respond(shareId, accept: true);
                         },
                         child: const Text("Lagre"),
                       ),
@@ -124,21 +139,6 @@ class _InboxScreenState extends State<InboxScreen> {
           ),
         );
       },
-    );
-  }
-
-  Future<void> _decline(String shareId) async {
-    await quantBackend.declineShare(shareId);
-
-    setState(() {
-      _shares.removeWhere((s) => s['id'] == shareId);
-    });
-
-    _changed = true;
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Deling avslått")),
     );
   }
 
@@ -162,7 +162,15 @@ class _InboxScreenState extends State<InboxScreen> {
             onPressed: () => Navigator.of(context).pop(_changed),
           ),
         ),
-        body: _shares.isEmpty
+        body: _failed
+            ? Center(child: TextButton(
+                onPressed: () {
+                  setState(() { _loading = true; _loadedOnce = false; _failed = false; });
+                  _load();
+                },
+                child: const Text('Kunne ikke hente delinger. Prøv igjen'),
+              ))
+            : _shares.isEmpty
             ? const Center(child: Text("Ingen delte oppskrifter akkurat nå."))
             : ListView.builder(
           itemCount: _shares.length,
@@ -214,13 +222,11 @@ class _InboxScreenState extends State<InboxScreen> {
                 final shareId = share['id'] as String;
 
                 if (direction == DismissDirection.startToEnd) {
-                  await _accept(shareId);
-                  return true;
+                  return _respond(shareId, accept: true);
                 }
 
                 if (direction == DismissDirection.endToStart) {
-                  await _decline(shareId);
-                  return true;
+                  return _respond(shareId, accept: false);
                 }
 
                 return false;

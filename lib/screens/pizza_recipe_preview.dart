@@ -9,9 +9,16 @@ Future<void> openPizzaRecipePreview(
   List<int> bytes,
 ) async {
   final draft = PizzaRecipeTransfer.decode(bytes);
+  final session = await tokenStore.getToken();
+  if (session == null || session.isEmpty) {
+    throw const FormatException('Logg inn og send oppskriften på nytt.');
+  }
 
   Future<void> ensureUnique() async {
     final recipes = await quantBackend.getAllRecipes();
+    if (await tokenStore.getToken() != session) {
+      throw const FormatException('Kontoen er endret. Send oppskriften på nytt.');
+    }
     if (PizzaRecipeTransfer.alreadyImported(draft, recipes)) {
       throw const FormatException(
         'Denne pizzaoppskriften er allerede importert.',

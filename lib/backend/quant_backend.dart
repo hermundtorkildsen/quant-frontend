@@ -39,6 +39,7 @@ abstract class QuantBackend {
   Future<Recipe> acceptShare(String shareId);
   Future<void> declineShare(String shareId);
   Future<Map<String, dynamic>> getMe();
+  Future<Recipe> setRecipeFlag(String id, {required bool pin, required bool value});
   Future<Recipe> markViewed(String recipeId);
 
 }
@@ -117,6 +118,13 @@ class QuantBackendMock implements QuantBackend {
     return {
       'username': 'mockuser',
     };
+  }
+
+  @override
+  Future<Recipe> setRecipeFlag(String id, {required bool pin, required bool value}) async {
+    final recipe = await getRecipeById(id);
+    if (recipe == null) throw StateError('Oppskriften finnes ikke.');
+    return saveRecipe(Recipe.fromJson({...recipe.toJson(), (pin ? 'pinned' : 'favorite'): value}));
   }
 
   @override

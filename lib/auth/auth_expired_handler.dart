@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../auth/auth_gate.dart';
-import '../auth/token_store.dart';
+
 import '../api/auth_exceptions.dart';
 import '../backend/quant_backend.dart'; // for global tokenStore
 
 /// Call this when an API call fails with AuthExpiredException.
-/// Clears token and sends user to login (AuthGate), with a snackbar.
+/// The backend has already cleared the expired session.
 Future<void> handleAuthExpired(BuildContext context, {String? message}) async {
-  // tokenStore er global i quant_backend.dart – den er already cleared i QuantBackendHttp,
-  // men vi kjører den igjen for safety.
-  await tokenStore.clear();
+  if (await tokenStore.getToken() != null) return;
   if (!context.mounted) return;
 
   final messenger = ScaffoldMessenger.of(context);
