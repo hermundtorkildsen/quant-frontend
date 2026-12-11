@@ -6,6 +6,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../backend/quant_backend.dart';
 import '../models/recipe.dart';
+import '../models/recipe_scale.dart';
+import 'scale_recipe_dialog.dart';
 import 'recipe_edit_screen.dart';
 import '../auth/auth_expired_handler.dart';
 import '../features/calculators/screens/calculators_screen.dart';
@@ -1426,7 +1428,7 @@ class _ShareDialogResult {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   late Recipe _recipe;
-  int? _scaledServings;
+  late RecipeScale _scale;
   bool _keepScreenOn = false;
 
   void _popWithRecipe() {
@@ -1440,6 +1442,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   void initState() {
     super.initState();
     _recipe = widget.recipe;
+    _scale = RecipeScale.original(_recipe);
     _registerView();
   }
 
@@ -1503,20 +1506,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     }
   }
 
-  double get _scaleFactor {
-    final originalServings = _recipe.servings;
-    final scaled = _scaledServings;
-    if (originalServings == null || scaled == null || originalServings == 0) {
-      return 1.0;
-    }
-    return scaled / originalServings;
-  }
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final scaleFactor = _scaleFactor;
-    final currentServings = _scaledServings ?? _recipe.servings;
+    final currentServings = _scale.servings;
     final imageUrl = _recipe.metadata?.imageUrl;
     final tags = _recipe.metadata?.categories ?? const <String>[];
 
@@ -1573,21 +1566,21 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       break;
                   }
                 },
-                itemBuilder: (context) => const [
+                itemBuilder: (context) => [
                   PopupMenuItem(
                     value: _RecipeMenuAction.shareInApp,
-                    child: Text('Del i app'),
+                    child: Text(_scale.changed ? 'Del original i app' : 'Del i app'),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: _RecipeMenuAction.shareAsText,
                     child: Text('Del som tekst'),
                   ),
                   PopupMenuItem(
                     value: _RecipeMenuAction.duplicate,
-                    child: Text('Dupliser'),
+                    child: Text(_scale.changed ? 'Dupliser original' : 'Dupliser'),
                   ),
-                  PopupMenuDivider(),
-                  PopupMenuItem(
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(
                     value: _RecipeMenuAction.delete,
                     child: Text('Slett'),
                   ),
@@ -1702,7 +1695,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       (ingredient) => Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
-                      _formatIngredient(ingredient, scaleFactor),
+                      _scale.ingredient(ingredient),
                       style: textTheme.bodyMedium,
                     ),
                   ),
@@ -1718,6 +1711,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            if (_scale.changed)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(RecipeScale.instructionsNotice),
+              ),
             ..._recipe.steps.map(
               (step) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -1859,7 +1857,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
 
   void _onTapScale() async {
-    if (_recipe.servings == null || _recipe.servings == 0) {
+    if ((_recipe.servings ?? 0) <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Denne oppskriften har ingen baseporsjoner satt for skalering ennå.'),
@@ -1868,26 +1866,15 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       return;
     }
 
-    final baseServings = _recipe.servings!;
-    final initialServings = _scaledServings ?? baseServings;
-    final maxServings = (baseServings * 4).round().clamp(1, 1000);
-
-    final result = await showDialog<int>(
+    final result = await showDialog<RecipeScale>(
       context: context,
-      builder: (dialogContext) {
-        return _ScaleRecipeDialog(
-          baseServings: baseServings,
-          initialServings: initialServings,
-          maxServings: maxServings,
-        );
-      },
+      builder: (_) => ScaleRecipeDialog(
+        recipe: _recipe,
+        initialServings: _scale.servings!,
+      ),
     );
-
     if (!mounted || result == null) return;
-
-    setState(() {
-      _scaledServings = result;
-    });
+    setState(() => _scale = result);
   }
 
   Future<void> _onTapEdit() async {
@@ -1901,7 +1888,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
     setState(() {
       _recipe = updated;
-      _scaledServings = null;
+      _scale = RecipeScale.original(_recipe);
     });
   }
 
@@ -2046,29 +2033,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     }
   }
 
-  String _formatIngredient(Ingredient ingredient, double scaleFactor) {
-    final parts = <String>[];
-    if (ingredient.amount != null) {
-      final scaledAmount = ingredient.amount! * scaleFactor;
-      // Show amounts without trailing .0 when possible.
-      if (scaledAmount % 1 == 0) {
-        parts.add(scaledAmount.toInt().toString());
-      } else {
-        parts.add(scaledAmount.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''));
-      }
-    }
-    if (ingredient.unit != null && ingredient.unit!.trim().isNotEmpty) {
-      parts.add(ingredient.unit!);
-    }
-    parts.add(ingredient.item);
-
-    var line = parts.join(' ');
-    if (ingredient.notes != null && ingredient.notes!.trim().isNotEmpty) {
-      line = '$line (${ingredient.notes})';
-    }
-    return line;
-  }
-
   String _buildShareText(Recipe recipe) {
     final buffer = StringBuffer();
     
@@ -2084,7 +2048,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     
     // Servings
     if (recipe.servings != null) {
-      buffer.writeln('Porsjoner: ${recipe.servings}');
+      buffer.writeln('Porsjoner: ${_scale.servings}');
+      if (_scale.changed) {
+        buffer.writeln('Original: ${recipe.servings} porsjoner.');
+        buffer.writeln(RecipeScale.instructionsNotice);
+      }
       buffer.writeln();
     }
     
@@ -2092,25 +2060,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     if (recipe.ingredients.isNotEmpty) {
       buffer.writeln('Ingredienser:');
       for (final ingredient in recipe.ingredients) {
-        final parts = <String>[];
-        if (ingredient.amount != null) {
-          // Format amount without trailing zeros when possible
-          if (ingredient.amount! % 1 == 0) {
-            parts.add(ingredient.amount!.toInt().toString());
-          } else {
-            parts.add(ingredient.amount!.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''));
-          }
-        }
-        if (ingredient.unit != null && ingredient.unit!.trim().isNotEmpty) {
-          parts.add(ingredient.unit!);
-        }
-        parts.add(ingredient.item);
-        
-        var line = '- ${parts.join(' ')}';
-        if (ingredient.notes != null && ingredient.notes!.trim().isNotEmpty) {
-          line = '$line (${ingredient.notes})';
-        }
-        buffer.writeln(line);
+        buffer.writeln('- ${_scale.ingredient(ingredient)}');
       }
       buffer.writeln();
     }
@@ -2242,18 +2192,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     return null; // Unrecognized unit
   }
 
-  /// Formats a number with smart rounding: rounds to integer if very close, otherwise 1 decimal.
-  String _formatAmount(double value) {
-    final rounded = (value * 10).round() / 10;
-    if ((rounded - rounded.round()).abs() < 0.05) {
-      return rounded.round().toString();
-    }
-    return rounded.toStringAsFixed(1);
-  }
-
   List<String> _convertIngredients(List<Ingredient> ingredients, bool toMetric) {
     return ingredients.map((ingredient) {
-      final amount = ingredient.amount;
+      final amount = _scale.amount(ingredient);
       final unit = ingredient.unit?.toLowerCase().trim() ?? '';
       final item = ingredient.item;
       final notes = ingredient.notes;
@@ -2262,7 +2203,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         // No conversion possible, return as-is
         final parts = <String>[];
         if (amount != null) {
-          parts.add(_formatAmount(amount));
+          parts.add(formatQuantity(amount));
         }
         if (ingredient.unit != null && ingredient.unit!.isNotEmpty) {
           parts.add(ingredient.unit!);
@@ -2275,7 +2216,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       final normalizedUnit = _normalizeUnit(unit);
       if (normalizedUnit == null) {
         // Unrecognized unit, keep as-is
-        final parts = <String>[_formatAmount(amount)];
+        final parts = <String>[formatQuantity(amount)];
         parts.add(ingredient.unit!);
         parts.add(item);
         if (notes != null && notes.isNotEmpty) parts.add('($notes)');
@@ -2363,7 +2304,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       }
 
       // Format the converted amount
-      final formattedAmount = _formatAmount(convertedAmount ?? amount);
+      if (!convertedAmount.isFinite ||
+          (convertedAmount == 0 && amount != 0)) {
+        return '${_scale.ingredient(ingredient)} (kan ikke konverteres)';
+      }
+      final formattedAmount = formatQuantity(convertedAmount);
 
       final parts = <String>[formattedAmount];
       if (convertedUnit != null) parts.add(convertedUnit);
@@ -2392,7 +2337,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Konverterte ingredienser',
+                _scale.changed
+                    ? 'Konverterte ingredienser · ${_scale.servings} porsjoner'
+                    : 'Konverterte ingredienser',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -2418,7 +2365,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: () async {
-                    final text = convertedIngredients.join('\n');
+                    final text = [
+                      if (_scale.changed) 'Porsjoner: ${_scale.servings}',
+                      ...convertedIngredients,
+                    ].join('\n');
                     await Clipboard.setData(ClipboardData(text: text));
                     if (!mounted) return;
                     Navigator.of(context).pop();
@@ -2558,224 +2508,6 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-
-/// Dialog for scaling recipe servings with slider and presets.
-class _ScaleRecipeDialog extends StatefulWidget {
-  const _ScaleRecipeDialog({
-    required this.baseServings,
-    required this.initialServings,
-    required this.maxServings,
-  });
-
-  final int baseServings;
-  final int initialServings;
-  final int maxServings;
-
-  @override
-  State<_ScaleRecipeDialog> createState() => _ScaleRecipeDialogState();
-}
-
-class _ScaleRecipeDialogState extends State<_ScaleRecipeDialog> {
-  late int _currentServings;
-  late TextEditingController _textController;
-  bool _isUpdatingFromSlider = false;
-  bool _isUpdatingFromText = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _currentServings = widget.initialServings;
-    _textController = TextEditingController(
-      text: _currentServings.toString(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _textController.dispose();
-    super.dispose();
-  }
-
-  double get _scaleFactor => _currentServings / widget.baseServings;
-
-  void _updateServings(int newServings, {bool fromSlider = false}) {
-    if (_isUpdatingFromSlider && !fromSlider) return;
-    if (_isUpdatingFromText && fromSlider) return;
-
-    final clamped = newServings.clamp(1, widget.maxServings);
-    
-    setState(() {
-      _currentServings = clamped;
-    });
-
-    if (fromSlider) {
-      _isUpdatingFromSlider = true;
-      _textController.text = clamped.toString();
-      _isUpdatingFromSlider = false;
-    }
-  }
-
-  void _applyPreset(double multiplier) {
-    final calculated = (widget.baseServings * multiplier).round();
-    final newServings = calculated.clamp(1, widget.maxServings);
-    _updateServings(newServings, fromSlider: true);
-  }
-
-  void _onTextChanged(String value) {
-    if (_isUpdatingFromSlider) return;
-
-    if (value.isEmpty) {
-      // Allow empty input while typing
-      return;
-    }
-
-    final parsed = int.tryParse(value);
-    if (parsed != null && parsed > 0 && parsed <= widget.maxServings) {
-      _isUpdatingFromText = true;
-      _updateServings(parsed);
-      _isUpdatingFromText = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scaleFactor = _scaleFactor;
-    final scaleText = scaleFactor == 1.0
-        ? '1× (opprinnelig)'
-        : scaleFactor < 1.0
-            ? '${scaleFactor.toStringAsFixed(1)}×'
-            : '${scaleFactor.toStringAsFixed(1)}×';
-
-    return AlertDialog(
-      title: const Text('Skaler oppskrift'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Preview text
-            Text(
-              'Skalerer fra ${widget.baseServings} til $_currentServings porsjoner ($scaleText)',
-              style: textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: textTheme.bodyMedium?.color?.withOpacity(0.9),
-              ),
-            ),
-            const SizedBox(height: 24),
-            // Slider with larger thumb for mobile
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 12,
-                ),
-                overlayShape: const RoundSliderOverlayShape(
-                  overlayRadius: 20,
-                ),
-              ),
-              child: Slider(
-                value: _currentServings.toDouble().clamp(1.0, widget.maxServings.toDouble()),
-                min: 1.0,
-                max: widget.maxServings.toDouble(),
-                divisions: widget.maxServings > 1 ? widget.maxServings - 1 : null,
-                label: _currentServings.toString(),
-                onChanged: (value) {
-                  final rounded = value.round();
-                  _updateServings(rounded, fromSlider: true);
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Preset buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _PresetButton(
-                  label: '×1',
-                  onPressed: () => _applyPreset(1.0),
-                  isActive: scaleFactor == 1.0,
-                ),
-                _PresetButton(
-                  label: '×2',
-                  onPressed: () => _applyPreset(2.0),
-                  isActive: (scaleFactor - 2.0).abs() < 0.05,
-                ),
-                _PresetButton(
-                  label: '×3',
-                  onPressed: () => _applyPreset(3.0),
-                  isActive: (scaleFactor - 3.0).abs() < 0.05,
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            // Text field
-            TextField(
-              controller: _textController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Målporsjoner',
-                border: const OutlineInputBorder(),
-                helperText: 'Skriv inn heltall for porsjoner (1-${widget.maxServings})',
-                suffixText: _currentServings > 0 ? 'porsjoner' : null,
-              ),
-              onChanged: _onTextChanged,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Avbryt'),
-        ),
-        FilledButton(
-          onPressed: _currentServings > 0 && _currentServings <= widget.maxServings
-              ? () {
-                  Navigator.of(context).pop(_currentServings);
-                }
-              : null,
-          child: const Text('Bruk'),
-        ),
-      ],
-    );
-  }
-}
-
-class _PresetButton extends StatelessWidget {
-  const _PresetButton({
-    required this.label,
-    required this.onPressed,
-    this.isActive = false,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-  final bool isActive;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: isActive
-            ? Theme.of(context).colorScheme.primaryContainer
-            : null,
-        foregroundColor: isActive
-            ? Theme.of(context).colorScheme.onPrimaryContainer
-            : null,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        minimumSize: const Size(60, 36),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
-    );
-  }
-}
 
 class _RecipeImage extends StatefulWidget {
   const _RecipeImage({required this.imageUrl});

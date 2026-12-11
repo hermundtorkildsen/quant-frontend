@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quant/models/pizza_recipe_transfer.dart';
+import 'package:quant/models/recipe_scale.dart';
 
 void main() {
   const transfer = '0123456789abcdef0123456789abcdef';
@@ -35,6 +36,10 @@ void main() {
     expect(draft.ingredients.single.amount, 0.123456789);
     expect(draft.ingredients.single.section, 'Fordeig');
     expect(draft.steps.single.instruction, 'Bland fordeigen.');
+    final scaled = RecipeScale.tryCreate(draft, 20)!;
+    expect(scaled.amount(draft.ingredients.single), 0.123456789 * 5);
+    expect(draft.ingredients.single.amount, 0.123456789);
+    expect(draft.servings, 4);
     final another = PizzaRecipeTransfer.decode(encode(payload));
     expect(another.id, isNot(draft.id));
     expect(PizzaRecipeTransfer.alreadyImported(another, [draft]), isTrue);
