@@ -3,6 +3,8 @@
 /// These DTOs match the JSON contract used by the backend.
 /// See docs/recipe_json_schema.md for the full JSON schema.
 
+import '../models/url_recipe_details.dart';
+
 DateTime? _parseDateTime(dynamic value) {
   if (value == null) return null;
   if (value is DateTime) return value;
@@ -208,6 +210,7 @@ class RecipeMetadataDto {
     this.imageUrl,
     this.calculatorId,
     this.importMethod,
+    this.urlDetails,
   });
 
   final String? sourceUrl;
@@ -217,11 +220,15 @@ class RecipeMetadataDto {
   final String? imageUrl;
   final String? calculatorId;
   final String? importMethod;
+  final UrlRecipeDetails? urlDetails;
 
   factory RecipeMetadataDto.fromJson(Map<String, dynamic> json) {
     // Support both camelCase and snake_case for backwards compatibility
     return RecipeMetadataDto(
       sourceUrl: json['source_url'] as String? ?? json['sourceUrl'] as String?,
+      urlDetails: json['urlDetails'] is Map<String, dynamic>
+          ? UrlRecipeDetails.fromJson(json['urlDetails'] as Map<String, dynamic>)
+          : null,
       author: json['author'] as String?,
       language: json['language'] as String?,
       categories: (json['categories'] as List<dynamic>? ?? const [])
@@ -237,6 +244,7 @@ class RecipeMetadataDto {
     // Use snake_case to match backend JSON contract
     return {
       'source_url': sourceUrl ?? '',
+      if (urlDetails != null) 'urlDetails': urlDetails!.toJson(),
       'author': author ?? '',
       if (language != null) 'language': language,
       'categories': categories,

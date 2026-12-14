@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../backend/quant_backend.dart';
 import '../models/recipe.dart';
+import '../models/url_recipe_details.dart';
+import 'url_recipe_source_details.dart';
 import 'my_recipes_screen.dart';
 import '../auth/auth_expired_handler.dart';
 import '../api/validation_exception.dart';
@@ -45,6 +47,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
   late List<_EditableIngredient> _editableIngredients;
   late List<_EditableStep> _editableSteps;
+  UrlRecipeDetails? _urlDetails;
 
   final _formKey = GlobalKey<FormState>();
   late final int _sessionRevision;
@@ -58,6 +61,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     super.initState();
     _sessionRevision = tokenStore.revision;
     _account = widget.account;
+    _urlDetails = widget.recipe.metadata?.urlDetails;
     _identity = _account == null ? _loadIdentity() : Future.value(_account);
     _titleController = TextEditingController(text: widget.recipe.title);
     _descriptionController =
@@ -104,6 +108,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       _tagsController.text = draft.tags;
       _editableIngredients = draft._ingredients.map((row) => row.copy()).toList();
       _editableSteps = draft._steps.map((row) => row.copy()).toList();
+      _urlDetails = draft.urlDetails;
       _hasUnsavedChanges = true;
     }
   }
@@ -128,6 +133,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         servings: _servingsController.text,
         image: _imageUrlController.text,
         tags: _tagsController.text,
+        urlDetails: _urlDetails,
         ingredients: _editableIngredients.map((row) => row.copy()).toList(),
         steps: _editableSteps.map((row) => row.copy()).toList(),
       );
@@ -269,6 +275,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
             : _imageUrlController.text.trim(),
         calculatorId: existingMetadata?.calculatorId,
         importMethod: existingMetadata?.importMethod,
+        urlDetails: _urlDetails,
       );
 
       final updatedRecipe = Recipe(
@@ -473,6 +480,14 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ),
               ],
               const SizedBox(height: 16),
+              if (widget.urlImport && _urlDetails != null)
+                UrlRecipeSourceDetails(
+                  details: _urlDetails!,
+                  onEdited: (value) => setState(() {
+                    _urlDetails = value;
+                    _hasUnsavedChanges = true;
+                  }),
+                ),
               Row(
                 children: [
                   Expanded(
@@ -525,10 +540,18 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              ..._editableIngredients.asMap().entries.map((entry) {
+              ..._editableIngredients.asMap().entries.expand((entry) {
                 final index = entry.key;
                 final ingredient = entry.value;
-                return _EditableIngredientWidget(
+                final section = ingredient.section;
+                return [
+                  if (widget.urlImport && section != null && section.isNotEmpty &&
+                      (index == 0 || _editableIngredients[index - 1].section != section))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 4),
+                      child: Text(section, style: Theme.of(context).textTheme.titleSmall),
+                    ),
+                  _EditableIngredientWidget(
                   key: ingredient.rowKey,
                   ingredient: ingredient,
                   sectionSuggestions: _existingSections(),
@@ -548,7 +571,8 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                       _hasUnsavedChanges = true;
                     });
                   },
-                );
+                  ),
+                ];
               }),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -927,6 +951,7 @@ class RecipeEditorDraft {
     required this.recipe, required this.isImportReview, required this.pizzaTransfer, required this.urlImport,
     required this.title, required this.description, required this.servings,
     required this.image, required this.tags,
+    this.urlDetails,
     required List<_EditableIngredient> ingredients,
     required List<_EditableStep> steps,
   }) : _ingredients = ingredients, _steps = steps;
@@ -936,6 +961,7 @@ class RecipeEditorDraft {
   final bool pizzaTransfer;
   final bool urlImport;
   final String title, description, servings, image, tags;
+  final UrlRecipeDetails? urlDetails;
   final List<_EditableIngredient> _ingredients;
   final List<_EditableStep> _steps;
 }

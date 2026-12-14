@@ -8,7 +8,7 @@ import 'auth_exceptions.dart';
 
 
 /// HTTP-based implementation of QuantBackend that communicates with a Spring Boot backend.
-class QuantBackendHttp implements QuantBackend {
+class QuantBackendHttp implements QuantBackend, UrlRecipeCandidatesBackend {
   QuantBackendHttp(this._apiClient, this._tokenStore);
 
   final QuantApiClient _apiClient;
@@ -132,6 +132,12 @@ class QuantBackendHttp implements QuantBackend {
       );
 
   @override
+  Future<List<Recipe>> importUrlCandidates(String url) => _guardAuth(
+        (api) async => (await api.importUrlCandidates(url)).map(_dtoToRecipe).toList(),
+        isImport: true,
+      );
+
+  @override
   Future<Recipe> importRecipeFromImage(File imageFile) {
     return _guardAuth((api) async {
       final dto = await api.importRecipeFromImage(imageFile);
@@ -216,6 +222,7 @@ class QuantBackendHttp implements QuantBackend {
         imageUrl: dto.metadata!.imageUrl,
         calculatorId: dto.metadata!.calculatorId,
         importMethod: dto.metadata!.importMethod,
+        urlDetails: dto.metadata!.urlDetails,
       )
           : null,
 
@@ -269,6 +276,7 @@ class QuantBackendHttp implements QuantBackend {
         imageUrl: recipe.metadata!.imageUrl,
         calculatorId: recipe.metadata!.calculatorId,
         importMethod: recipe.metadata!.importMethod,
+        urlDetails: recipe.metadata!.urlDetails,
       )
           : null,
 

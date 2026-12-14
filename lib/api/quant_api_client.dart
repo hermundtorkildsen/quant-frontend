@@ -276,10 +276,24 @@ class QuantApiClient {
   Future<RecipeDto> importRecipeFromUrl(String url) =>
       _postUrlImport('import-url', {'url': url});
 
+  Future<List<RecipeDto>> importUrlCandidates(String url) async {
+    final result = await _urlImportJson('import-url?candidates=true', {'url': url});
+    if (result is Map<String, dynamic>) {
+      // Earlier backends ignore the query parameter and return a single recipe.
+      return [RecipeDto.fromJson(result)];
+    }
+    return (result as List<dynamic>)
+        .map((item) => RecipeDto.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<RecipeDto> confirmUrlImport(RecipeDto dto) =>
       _postUrlImport('import-url/confirm', dto.toJson());
 
-  Future<RecipeDto> _postUrlImport(String action, Map<String, dynamic> data) async {
+  Future<RecipeDto> _postUrlImport(String action, Map<String, dynamic> data) async =>
+      RecipeDto.fromJson(await _urlImportJson(action, data) as Map<String, dynamic>);
+
+  Future<dynamic> _urlImportJson(String action, Map<String, dynamic> data) async {
     final response = await _http.post(
       Uri.parse('$baseUrl/api/recipes/$action'),
       headers: await _authHeaders(json: true),
@@ -289,7 +303,7 @@ class QuantApiClient {
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw _urlFailure(response);
     }
-    return RecipeDto.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+    return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
   ApiException _urlFailure(http.Response response) {
@@ -308,6 +322,7 @@ class QuantApiClient {
       'recipe_site_timeout' => 'Oppskriftssiden svarte ikke i tide.',
       'recipe_page_too_large' => 'Oppskriftssiden er for stor til å importere.',
       'recipe_not_found_on_page' => 'Mise fant ingen lesbar oppskrift med ingredienser og fremgangsmåte.',
+      'recipe_url_multiple' => 'Siden inneholder flere oppskrifter. Velg en oppskrift fra en egen lenke eller importer den fra tekst.',
       'recipe_url_duplicate' => 'En oppskrift fra denne lenken finnes allerede i Mine oppskrifter.',
       'recipe_url_busy' => 'Lenkeimport er opptatt. Prøv igjen om litt.',
       _ when response.statusCode == 404 || response.statusCode == 405 =>

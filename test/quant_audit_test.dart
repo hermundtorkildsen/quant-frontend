@@ -24,6 +24,7 @@ import 'package:quant/screens/my_recipes_screen.dart';
 import 'package:quant/screens/pizza_recipe_preview.dart';
 import 'package:quant/screens/recipe_edit_screen.dart';
 import 'package:quant/models/recipe.dart';
+import 'package:quant/models/url_recipe_details.dart';
 
 const recipe = Recipe(
   id: 'r1',
@@ -197,6 +198,88 @@ void main() {
     expect(find.text('Gjennomgå oppskrift'), findsNothing);
     expect(calls.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
   });
+
+  testWidgets('URL picker opens only the selected candidate and confirms its source details', (t) async {
+    urlResponse = Completer<http.Response>()..complete(
+      http.Response.bytes(utf8.encode(jsonEncode([
+        {...recipe.toJson(), 'id': 'first', 'title': 'Vanlige vafler'},
+        {...recipe.toJson(), 'id': 'second', 'title': 'Havrevafler', 'metadata': {
+          'source_url': 'https://recipes.example/waffles', 'import_method': 'url',
+          'urlDetails': {
+            'yields': ['12 vafler'],
+            'warnings': ['Kontroller mengden: 2–3 dl melk'],
+            'alternatives': [{'title': 'Ovnsbakt variant', 'steps': ['Bruk en liten form.']}],
+          },
+        }},
+      ])), 200),
+    );
+    await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/waffles'));
+    await tap(t, find.text('Hent oppskrift'));
+    expect(find.text('Velg oppskrift fra siden'), findsOneWidget);
+    await tap(t, find.text('Havrevafler'));
+    expect(find.text('Gjennomgå oppskrift'), findsOneWidget);
+    expect(find.text('12 vafler'), findsOneWidget);
+    expect(find.text('Kontroller mengden: 2–3 dl melk'), findsOneWidget);
+    await tap(t, find.text('Rediger kildemengde og alternativer'));
+    await t.enterText(field('Opprinnelig mengde'), '10 store vafler');
+    await tap(t, find.text('Bruk'));
+    expect(calls.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
+    await tap(t, find.text('Lagre'));
+    final post = calls.singleWhere((r) => r.url.path.endsWith('/import-url/confirm'));
+    final draft = jsonDecode(post.body) as Map<String, dynamic>;
+    expect(draft['title'], 'Havrevafler');
+    expect(draft['metadata']['urlDetails']['yields'], ['10 store vafler']);
+    expect(draft['metadata']['urlDetails']['alternatives'][0]['steps'], ['Bruk en liten form.']);
+    expect(saves, isEmpty);
+  });
+
+  const urlAudit = String.fromEnvironment('QUANT_URL_AUDIT_DIRECTORY');
+
+  testWidgets('saved URL details keep group order and stay outside the numbered method', (t) async {
+    const imported = Recipe(
+      id: 'url-groups',
+      title: 'Pizza med saus',
+      servings: 4,
+      ingredients: [
+        Ingredient(item: 'Tomat', amount: 100, unit: 'g', section: 'Saus'),
+        Ingredient(item: 'Mel', amount: 200, unit: 'g', section: 'Bunn'),
+      ],
+      steps: [RecipeStep(step: 1, instruction: 'Stek pizzaen.')],
+      metadata: RecipeMetadata(importMethod: 'url', urlDetails: UrlRecipeDetails(
+        yields: ['To pizzaer'],
+        alternatives: [UrlRecipeMethod('Alternativ steking', ['Bruk stein.'])],
+      )),
+    );
+    await launch(t, const RecipeDetailScreen(recipe: imported));
+    expect(t.getTopLeft(find.text('Saus')).dy, lessThan(t.getTopLeft(find.text('Bunn')).dy));
+    expect(find.text('2. '), findsNothing);
+    await tap(t, find.text('Alternativ steking'));
+    expect(find.text('Bruk stein.'), findsOneWidget);
+  });
+
+  if (urlAudit.isNotEmpty) {
+    for (final caseId in [1, 3, 4, 6, 7, 10, 13, 15, 16, 34, 36, 37]) {
+      testWidgets('captured URL case $caseId reaches the editable Flutter preview', (t) async {
+        final number = caseId.toString().padLeft(2, '0');
+        final json = File('$urlAudit/$number.json').readAsBytesSync();
+        final candidates = (jsonDecode(utf8.decode(json)) as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        urlResponse = Completer<http.Response>()..complete(http.Response.bytes(json, 200));
+        await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/recipe'));
+        await tap(t, find.text('Hent oppskrift'));
+        if (candidates.length > 1) {
+          await tap(t, find.text(candidates.last['title'] as String));
+        }
+        expect(find.text('Gjennomgå oppskrift'), findsOneWidget);
+        expect(t.widget<TextField>(field('Tittel')).controller!.text, candidates.last['title']);
+        final source = candidates.last['metadata']['urlDetails'] as Map<String, dynamic>;
+        for (final label in source['yields'] as List<dynamic>) {
+          expect(find.text(label as String), findsOneWidget);
+        }
+        expect(calls.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
+      });
+    }
+  }
 
   testWidgets('unreachable site offers the existing text importer as a fallback', (t) async {
     await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/soup'));

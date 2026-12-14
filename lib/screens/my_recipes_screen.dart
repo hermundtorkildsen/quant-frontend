@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'url_recipe_source_details.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -1422,12 +1423,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       groupedIngredients.putIfAbsent(ing.section, () => []).add(ing);
     }
 
-    final entries = groupedIngredients.entries.toList()
-      ..sort((a, b) {
+    final entries = groupedIngredients.entries.toList();
+    if (_recipe.metadata?.importMethod != 'url') {
+      entries.sort((a, b) {
         if (a.key == null) return -1; // uten section først
         if (b.key == null) return 1;
         return a.key!.toLowerCase().compareTo(b.key!.toLowerCase());
       });
+    }
 
     return WillPopScope(
         onWillPop: () async {
@@ -1658,6 +1661,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
               ),
             ),
+            if (_recipe.metadata?.urlDetails case final details?)
+              UrlRecipeSourceDetails(details: details),
           ],
         ),
       ),
@@ -1937,7 +1942,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     // Ingredients
     if (recipe.ingredients.isNotEmpty) {
       buffer.writeln('Ingredienser:');
+      String? previousSection;
       for (final ingredient in recipe.ingredients) {
+        if (recipe.metadata?.importMethod == 'url' && ingredient.section != previousSection) {
+          previousSection = ingredient.section;
+          if (previousSection != null) buffer.writeln(previousSection);
+        }
         buffer.writeln('- ${_scale.ingredient(ingredient)}');
       }
       buffer.writeln();
@@ -1955,6 +1965,26 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       buffer.writeln();
     }
     
+    final sourceDetails = recipe.metadata?.urlDetails;
+    if (sourceDetails != null) {
+      if (sourceDetails.yields.isNotEmpty) {
+        buffer.writeln('Mengde oppgitt i kilden:');
+        sourceDetails.yields.forEach(buffer.writeln);
+        buffer.writeln();
+      }
+      for (final method in sourceDetails.alternatives) {
+        buffer.writeln('Alternativ fremgangsmåte');
+        buffer.writeln(method.title);
+        method.steps.forEach(buffer.writeln);
+        buffer.writeln();
+      }
+      if (sourceDetails.notes.isNotEmpty) {
+        buffer.writeln('Merknader fra kilden:');
+        sourceDetails.notes.forEach(buffer.writeln);
+        buffer.writeln();
+      }
+    }
+
     // Categories
     final categories = recipe.metadata?.categories ?? const <String>[];
     if (categories.isNotEmpty) {

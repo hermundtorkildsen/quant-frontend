@@ -1,3 +1,5 @@
+import 'url_recipe_details.dart';
+
 /// Core data models for Quant recipes.
 ///
 /// JSON contract used by backend/AI for recipe import/export.
@@ -218,6 +220,7 @@ class RecipeMetadata {
     this.imageUrl,
     this.calculatorId,
     this.importMethod,
+    this.urlDetails,
   });
 
   final String? sourceUrl;
@@ -227,11 +230,15 @@ class RecipeMetadata {
   final String? imageUrl;
   final String? calculatorId;
   final String? importMethod;
+  final UrlRecipeDetails? urlDetails;
 
   factory RecipeMetadata.fromJson(Map<String, dynamic> json) {
     // Support both camelCase (legacy) and snake_case (contract) for backwards compatibility
     return RecipeMetadata(
       sourceUrl: json['source_url'] as String? ?? json['sourceUrl'] as String?,
+      urlDetails: json['urlDetails'] is Map<String, dynamic>
+          ? UrlRecipeDetails.fromJson(json['urlDetails'] as Map<String, dynamic>)
+          : null,
       author: json['author'] as String?,
       language: json['language'] as String?,
       categories: (json['categories'] as List<dynamic>? ?? const [])
@@ -249,6 +256,7 @@ class RecipeMetadata {
     // Use snake_case for fields that are part of the JSON contract
     return {
       'source_url': sourceUrl ?? '',
+      if (urlDetails != null) 'urlDetails': urlDetails!.toJson(),
       'author': author ?? '',
       'language': language,
       'categories': categories,

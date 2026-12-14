@@ -4,6 +4,7 @@ import '../api/api_exceptions.dart';
 import '../auth/auth_expired_handler.dart';
 import '../backend/quant_backend.dart';
 import '../models/recipe_source_url.dart';
+import '../models/recipe.dart';
 import 'import_from_text_screen.dart';
 import 'recipe_edit_screen.dart';
 
@@ -54,6 +55,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
     }
 
     final attempt = ++_attempt;
+    final session = tokenStore.revision;
     FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
@@ -61,8 +63,15 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
       _offerText = false;
     });
     try {
-      final recipe = await quantBackend.importRecipeFromUrl(url);
+      final backend = quantBackend;
+      final recipes = backend is UrlRecipeCandidatesBackend
+          ? await (backend as UrlRecipeCandidatesBackend).importUrlCandidates(url)
+          : [await backend.importRecipeFromUrl(url)];
       if (!mounted || attempt != _attempt || ModalRoute.of(context)?.isCurrent != true) return;
+      if (recipes.isEmpty) throw const FormatException('No recipe preview');
+      setState(() => _loading = false);
+      final recipe = recipes.length == 1 ? recipes.single : await _chooseRecipe(recipes);
+      if (!mounted || recipe == null || attempt != _attempt || tokenStore.revision != session) return;
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => RecipeEditScreen(
           recipe: recipe,
@@ -82,6 +91,24 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
       if (mounted && attempt == _attempt) setState(() => _loading = false);
     }
   }
+
+  Future<Recipe?> _chooseRecipe(List<Recipe> recipes) => showModalBottomSheet<Recipe>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Velg oppskrift fra siden')),
+              for (final recipe in recipes)
+                ListTile(
+                  title: Text(recipe.title),
+                  onTap: () => Navigator.pop(context, recipe),
+                ),
+            ],
+          ),
+        ),
+      );
 
   void _cancel() {
     _attempt++;

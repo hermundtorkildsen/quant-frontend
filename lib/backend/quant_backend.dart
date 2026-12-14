@@ -46,6 +46,10 @@ abstract class QuantBackend {
 
 }
 
+abstract interface class UrlRecipeCandidatesBackend {
+  Future<List<Recipe>> importUrlCandidates(String url);
+}
+
 /// Mock implementation that keeps everything in memory and simulates
 /// AI-based import locally.
 class QuantBackendMock implements QuantBackend {
