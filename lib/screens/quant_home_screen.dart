@@ -12,6 +12,7 @@ import '../auth/auth_gate.dart';
 import '../backend/quant_backend.dart';
 import 'inbox_screen.dart';
 import 'pizza_recipe_preview.dart';
+import 'recipe_edit_screen.dart';
 
 /// Home screen for the Quant app - entry point with main actions.
 class QuantHomeScreen extends StatefulWidget {
@@ -30,6 +31,8 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
   static const _pizzaTransfer = MethodChannel('quant/pizza_transfer');
   bool _receivingPizza = false;
   bool _pizzaWaiting = false;
+  RecipeEditorAccount? _draftAccount;
+  RecipeEditorDraft? _draft;
 
   bool get _canReceivePizza =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -37,6 +40,7 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_findDraft());
     if (!_canReceivePizza) return;
     _pizzaTransfer.setMethodCallHandler((call) async {
       if (call.method == 'recipeAvailable') unawaited(_receivePizza());
@@ -50,6 +54,42 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
   void dispose() {
     if (_canReceivePizza) _pizzaTransfer.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  Future<void> _findDraft() async {
+    try {
+      final revision = tokenStore.revision;
+      final account = await RecipeEditorAccount.load();
+      if (!mounted || revision != tokenStore.revision || account == null) return;
+      setState(() {
+        _draftAccount = account;
+        _draft = recipeEditorDrafts.forAccount(account);
+      });
+    } catch (_) {
+      // The existing home session handling is responsible for sign-in errors.
+    }
+  }
+
+  Future<void> _resumeDraft() async {
+    final original = _draft;
+    final previous = _draftAccount;
+    if (original == null || previous == null) return;
+    try {
+      final current = await RecipeEditorAccount.load();
+      if (!mounted || current == null || previous.email != current.email) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => RecipeEditScreen(
+          recipe: original.recipe,
+          isImportReview: original.isImportReview,
+          pizzaTransfer: original.pizzaTransfer,
+          account: current,
+          recoveredDraft: original,
+        ),
+      ));
+      if (mounted) await _findDraft();
+    } catch (error) {
+      if (mounted) await maybeHandleAuthExpired(context, error);
+    }
   }
 
   Future<void> _receivePizza() async {
@@ -107,6 +147,7 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
             children: [
               IconButton(
                 icon: const Icon(Icons.mail_outline),
+                tooltip: 'Innboks · delte oppskrifter',
                 onPressed: () async {
                   final changed = await Navigator.of(context).push<bool>(
                     MaterialPageRoute(builder: (_) => const InboxScreen()),
@@ -161,7 +202,19 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
           ),
         ],
       ),
-      body: const _QuantHomeBody(),
+      body: Column(
+        children: [
+          if (_draft != null)
+            ListTile(
+              leading: const Icon(Icons.edit_note),
+              title: const Text('Fortsett på utkast'),
+              subtitle: Text(_draft!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _resumeDraft,
+            ),
+          const Expanded(child: _QuantHomeBody()),
+        ],
+      ),
     );
   }
 }

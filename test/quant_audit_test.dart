@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:quant/api/quant_api_client.dart';
 import 'package:quant/api/quant_http_backend.dart';
 import 'dart:convert';
@@ -11,6 +16,8 @@ import 'package:quant/auth/auth_api.dart';
 import 'package:quant/api/auth_exceptions.dart';
 import 'package:quant/backend/quant_backend.dart';
 import 'package:quant/screens/inbox_screen.dart';
+import 'package:quant/screens/quant_home_screen.dart';
+import 'package:quant/api/api_exceptions.dart';
 import 'package:quant/screens/import_from_text_screen.dart';
 import 'package:quant/screens/import_from_url_screen.dart';
 import 'package:quant/screens/my_recipes_screen.dart';
@@ -36,9 +43,10 @@ int failure = 0;
 Future<http.Response> respond(http.Request r) async {
   calls.add(r);
   if (failure != 0) return http.Response('{}', failure);
+  final isOther = r.headers['Authorization'] == 'Bearer session-b';
   final path = r.url.path;
   final data = switch (path) {
-    '/api/users/me' => {'username': 'admin', 'admin': false},
+    '/api/users/me' => {'username': isOther ? 'another' : 'admin', 'email': isOther ? 'b@example.test' : 'a@example.test', 'admin': false},
     '/api/shares/inbox' => [
       {'id': 'share', 'fromUsername': 'Ada', 'message': 'Test'},
     ],
@@ -56,7 +64,18 @@ Future<void> launch(WidgetTester t, Widget page) async {
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
-  await t.pumpWidget(MaterialApp(home: page));
+  await t.pumpWidget(RepaintBoundary(
+    key: const ValueKey('audit-screenshot'),
+    child: MaterialApp(
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff1f140f)),
+        scaffoldBackgroundColor: const Color(0xfff7f4ef),
+        fontFamily: _screenshotDirectory.isEmpty ? null : 'AuditScreenFont',
+      ),
+      debugShowCheckedModeBanner: false,
+      home: page,
+    ),
+  ));
   await t.pumpAndSettle();
 }
 
@@ -72,8 +91,35 @@ Finder field(String label) => find.byWidgetPredicate(
 );
 Iterable<http.Request> get saves =>
     calls.where((r) => r.method == 'POST' && r.url.path == '/api/recipes');
+const _screenshotDirectory = String.fromEnvironment('QUANT_SCREENSHOT_DIRECTORY');
+const _screenshotFonts = String.fromEnvironment('QUANT_SCREENSHOT_FONTS');
+
+Future<void> capture(WidgetTester tester, String name) async {
+  if (_screenshotDirectory.isEmpty) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('audit-screenshot')),
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await File('$_screenshotDirectory/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  });
+}
+
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
+    if (_screenshotDirectory.isNotEmpty) {
+      Future<void> loadFont(String family, String file) async {
+        final font = await File('$_screenshotFonts/$file').readAsBytes();
+        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(font)))).load();
+      }
+      await loadFont('AuditScreenFont', 'roboto-regular.ttf');
+      await loadFont('MaterialIcons', 'materialicons-regular.otf');
+    }
     http.runWithClient(() => quantBackend, () => MockClient(respond));
   });
   setUp(() {
@@ -103,6 +149,9 @@ void main() {
       'https://',
       'https://user@example.test/',
       'data:text/plain,hello',
+      'http://127.0.0.1/recipe',
+      'http://[::1]/recipe',
+      'http://printer.local/recipe',
     ]) {
       expect(validRecipeUrl(bad), false);
     }
@@ -134,6 +183,46 @@ void main() {
       },
     );
   }
+  test('import quota feedback reads the status, stable error code and retry header', () async {
+    final client = QuantApiClient(
+      baseUrl: 'https://example.test',
+      tokenProvider: () async => 'session-a',
+      httpClient: MockClient((_) async => http.Response(
+        '{"error":"import_busy","message":"untrusted raw provider details"}',
+        429, headers: {'retry-after': '3'},
+      )),
+    );
+    final backend = QuantBackendHttp(client, tokenStore);
+    await expectLater(
+      backend.importRecipeFromText('Salt'),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message',
+          'En import pågår. Vent 3 sekunder.')),
+    );
+  });
+
+  testWidgets('auth expiry retains an exact draft only for its original account', (t) async {
+    await launch(t, const RecipeEditScreen(recipe: recipe));
+    await t.enterText(field('Tittel'), 'Mitt private utkast');
+    await t.enterText(field('Mengde').first, '0,00023');
+    failure = 401;
+    await tap(t, find.text('Lagre'));
+    expect(await tokenStore.getToken(), isNull);
+    failure = 0;
+    await tokenStore.setToken('session-b');
+    await t.pumpWidget(const MaterialApp(key: ValueKey('other'), home: QuantHomeScreen()));
+    await t.pumpAndSettle();
+    expect(find.text('Fortsett på utkast'), findsNothing);
+    expect(find.text('Mitt private utkast'), findsNothing);
+    await tokenStore.setToken('session-a');
+    await t.pumpWidget(const MaterialApp(key: ValueKey('owner'), home: QuantHomeScreen()));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Fortsett på utkast'));
+    expect(t.widget<TextField>(field('Tittel')).controller!.text, 'Mitt private utkast');
+    expect(t.widget<TextField>(field('Mengde').first).controller!.text, '0,00023');
+    await tap(t, find.text('Lagre'));
+    expect(jsonDecode(saves.last.body)['ingredients'][0]['amount'], 0.00023);
+  });
+
   test('expired inbox request clears the invalid session', () async {
     failure = 401;
     await expectLater(
@@ -192,8 +281,13 @@ void main() {
       failure = 0;
       await tap(t, find.textContaining('Prøv igjen'));
       expect(find.text('Suppe med løk'), findsOneWidget);
-      await tap(t, find.byIcon(Icons.star).last);
-      await tap(t, find.byIcon(Icons.push_pin).last);
+      await capture(t, 'recipes-after');
+      final favorite = find.byTooltip('Legg til favoritt');
+      final pinned = find.byTooltip('Fest oppskrift');
+      expect(t.getSize(favorite).height, greaterThanOrEqualTo(48));
+      expect(t.getSize(pinned).width, greaterThanOrEqualTo(48));
+      await tap(t, favorite);
+      await tap(t, pinned);
       expect(calls.where((r) => r.method == 'PUT').map((r) => r.url.path), [
         '/api/recipes/r1/favorite',
         '/api/recipes/r1/pin',
@@ -254,6 +348,7 @@ void main() {
     await tap(t, find.text('Skaler'));
     await t.enterText(find.byType(TextField), '20');
     await tap(t, find.text('Bruk'));
+    await capture(t, 'reading-after');
     await tap(t, find.byTooltip('Meny'));
     await tap(t, find.text('Del original i app'));
     expect(find.text('Del originalen (4 porsjoner)'), findsOneWidget);
@@ -287,6 +382,8 @@ void main() {
           ),
         );
         await tap(t, find.text('Open'));
+        expect(find.text('Lagrer til @admin'), findsOneWidget);
+        if (!change) await capture(t, 'pizza-review-after');
         expect(saves, isEmpty);
         await t.enterText(field('Tittel'), 'Min pizza');
         if (change) await tokenStore.setToken('session-b');

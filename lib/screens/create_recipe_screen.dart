@@ -13,7 +13,7 @@ class CreateRecipeScreen extends StatelessWidget {
   void _createManual(BuildContext context) {
     final newRecipe = Recipe(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: 'Ny oppskrift',
+      title: '',
       description: '',
       servings: null,
       ingredients: const [],
@@ -87,8 +87,8 @@ class CreateRecipeScreen extends StatelessWidget {
 
               _CreateActionCard(
                 icon: Icons.link_outlined,
-                title: 'Importer fra URL',
-                subtitle: 'Hent oppskrift fra en lenke.',
+                title: 'Oppskrift fra nettside',
+                subtitle: 'Lim inn oppskriften og behold kildelenken.',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(

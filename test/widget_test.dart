@@ -154,7 +154,7 @@ void main() {
       await tester.tap(find.byTooltip('Én porsjon mindre'));
       await tester.pump();
       await tap('Bruk');
-      expect(find.text('Porsjoner: 20 (opprinnelig: 4)'), findsOneWidget);
+      expect(find.text('20 porsjoner · original 4'), findsOneWidget);
       expect(find.text('502,5 g Mel'), findsOneWidget);
       expect(find.text('0,0006 g Gjær'), findsOneWidget);
       expect(find.text(RecipeScale.instructionsNotice), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
       await tap('Original');
       await tap('Bruk');
       expect(find.text('100,5 g Mel'), findsOneWidget);
-      expect(find.text('Porsjoner: 4'), findsOneWidget);
+      expect(find.text('4 porsjoner · juster'), findsOneWidget);
       expect(recipe.servings, 4);
     },
   );

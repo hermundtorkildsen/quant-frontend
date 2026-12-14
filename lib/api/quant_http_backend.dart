@@ -14,7 +14,7 @@ class QuantBackendHttp implements QuantBackend {
   final QuantApiClient _apiClient;
   final TokenStore _tokenStore;
 
-  Future<T> _guardAuth<T>(Future<T> Function() action) async {
+  Future<T> _guardAuth<T>(Future<T> Function(QuantApiClient client) action, {bool isImport = false}) async {
     final revision = _tokenStore.revision;
     void checkSession() {
       if (revision != _tokenStore.revision) {
@@ -22,7 +22,11 @@ class QuantBackendHttp implements QuantBackend {
       }
     }
     try {
-      final result = await action();
+      final token = await _tokenStore.getToken();
+      checkSession();
+      if (token == null || token.isEmpty) throw AuthExpiredException();
+      final result = await action(_apiClient.forSession(token))
+          .timeout(Duration(seconds: isImport ? 65 : 18));
       checkSession();
       return result;
     } on AuthExpiredException {
@@ -34,17 +38,17 @@ class QuantBackendHttp implements QuantBackend {
 
   @override
   Future<List<Recipe>> getAllRecipes() {
-    return _guardAuth(() async {
-      final dtos = await _apiClient.getAllRecipes();
+    return _guardAuth((api) async {
+      final dtos = await api.getAllRecipes();
       return dtos.map((dto) => _dtoToRecipe(dto)).toList();
     });
   }
 
   @override
   Future<Recipe?> getRecipeById(String id) {
-    return _guardAuth(() async {
+    return _guardAuth((api) async {
       try {
-        final dto = await _apiClient.getRecipeById(id);
+        final dto = await api.getRecipeById(id);
         return _dtoToRecipe(dto);
       } catch (e) {
         if (e.toString().contains('not found')) {
@@ -57,9 +61,9 @@ class QuantBackendHttp implements QuantBackend {
 
   @override
   Future<Recipe> saveRecipe(Recipe recipe) {
-    return _guardAuth(() async {
+    return _guardAuth((api) async {
       final dto = _recipeToDto(recipe);
-      final savedDto = await _apiClient.saveRecipe(dto);
+      final savedDto = await api.saveRecipe(dto);
       return _dtoToRecipe(savedDto);
     });
   }
@@ -67,8 +71,8 @@ class QuantBackendHttp implements QuantBackend {
 
   @override
   Future<void> deleteRecipe(String id) {
-    return _guardAuth(() async {
-      await _apiClient.deleteRecipe(id);
+    return _guardAuth((api) async {
+      await api.deleteRecipe(id);
     });
   }
 
@@ -78,8 +82,8 @@ class QuantBackendHttp implements QuantBackend {
       String toUsername, {
         String? message,
       }) {
-    return _guardAuth(() async {
-      await _apiClient.shareRecipe(
+    return _guardAuth((api) async {
+      await api.shareRecipe(
         recipeId,
         toUsername,
         message: message,
@@ -89,39 +93,39 @@ class QuantBackendHttp implements QuantBackend {
 
   @override
   Future<void> declineShare(String shareId) async {
-    await _guardAuth(() => _apiClient.declineShare(shareId));
+    await _guardAuth((api) => api.declineShare(shareId));
   }
 
   @override
   Future<Recipe> setRecipeFlag(String id, {required bool pin, required bool value}) =>
-      _guardAuth(() async => _dtoToRecipe(await _apiClient.setRecipeFlag(id, pin: pin, value: value)));
+      _guardAuth((api) async => _dtoToRecipe(await api.setRecipeFlag(id, pin: pin, value: value)));
 
   @override
   Future<Recipe> markViewed(String recipeId) {
-    return _guardAuth(() async {
-      final dto = await _apiClient.markViewed(recipeId);
+    return _guardAuth((api) async {
+      final dto = await api.markViewed(recipeId);
       return _dtoToRecipe(dto);
     });
   }
 
   @override
   Future<Recipe> importRecipeFromText(String rawText, {String? sourceUrl}) {
-    return _guardAuth(() async {
+    return _guardAuth((api) async {
       final request = ImportRecipeRequestDto(
         text: rawText,
         sourceUrl: sourceUrl,
       );
-      final dto = await _apiClient.importRecipeFromText(request);
+      final dto = await api.importRecipeFromText(request);
       return _dtoToRecipe(dto);
-    });
+    }, isImport: true);
   }
 
   @override
   Future<Recipe> importRecipeFromImage(File imageFile) {
-    return _guardAuth(() async {
-      final dto = await _apiClient.importRecipeFromImage(imageFile);
+    return _guardAuth((api) async {
+      final dto = await api.importRecipeFromImage(imageFile);
       return _dtoToRecipe(dto);
-    });
+    }, isImport: true);
   }
 
   @override
@@ -129,41 +133,41 @@ class QuantBackendHttp implements QuantBackend {
       List<int> bytes,
       String filename,
       ) {
-    return _guardAuth(() async {
-      final dto = await _apiClient.importRecipeFromFile(
+    return _guardAuth((api) async {
+      final dto = await api.importRecipeFromFile(
         bytes,
         filename,
       );
       return _dtoToRecipe(dto);
-    });
+    }, isImport: true);
   }
 
   @override
   Future<int> getInboxCount() {
-    return _guardAuth(() async {
-      return await _apiClient.getInboxCount();
+    return _guardAuth((api) async {
+      return await api.getInboxCount();
     });
   }
 
   @override
   Future<List<Map<String, dynamic>>> getInbox() {
-    return _guardAuth(() async {
-      return await _apiClient.getInbox();
+    return _guardAuth((api) async {
+      return await api.getInbox();
     });
   }
 
   @override
   Future<Recipe> acceptShare(String shareId) {
-    return _guardAuth(() async {
-      final dto = await _apiClient.acceptShare(shareId);
+    return _guardAuth((api) async {
+      final dto = await api.acceptShare(shareId);
       return _dtoToRecipe(dto);
     });
   }
 
   @override
   Future<Map<String, dynamic>> getMe() {
-    return _guardAuth(() async {
-      return await _apiClient.getMe();
+    return _guardAuth((api) async {
+      return await api.getMe();
     });
   }
 

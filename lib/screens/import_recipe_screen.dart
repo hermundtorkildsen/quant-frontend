@@ -43,7 +43,7 @@ class _ImportRecipeScreenState extends State<ImportRecipeScreen>
       final bool showUrl = widget.initialTab == 1;
       return Scaffold(
         appBar: AppBar(
-          title: Text(showUrl ? 'Importer fra URL' : 'Importer fra tekst'),
+          title: Text(showUrl ? 'Oppskrift fra nettside' : 'Importer fra tekst'),
         ),
         body: showUrl
             ? const ImportFromUrlScreen(initialUrl: '', embedded: true)
@@ -58,7 +58,7 @@ class _ImportRecipeScreenState extends State<ImportRecipeScreen>
           controller: _tabController!,
           tabs: const [
             Tab(text: 'Fra tekst'),
-            Tab(text: 'Fra URL'),
+            Tab(text: 'Fra nettside'),
             Tab(text: 'Fra bilde'),
           ],
         ),

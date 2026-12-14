@@ -1176,7 +1176,7 @@ class _RecipeListTileState extends State<_RecipeListTile> {
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Stack(
+      child: Column(
         children: [
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -1268,43 +1268,31 @@ class _RecipeListTileState extends State<_RecipeListTile> {
             },
           ),
 
-          // Badges: nederst til høyre (pent og ikke i veien)
-          Positioned(
-            bottom: 8,
-            right: 8,
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: widget.canMutate ? _togglePinned : null,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.push_pin,
-                      size: 18,
-                      color: _isPinned
-                          ? Colors.red
-                          : Theme.of(context).iconTheme.color?.withOpacity(0.30),
-                    ),
+                IconButton(
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(48),
+                    visualDensity: VisualDensity.standard,
                   ),
+                  tooltip: _isPinned ? 'Løsne oppskrift' : 'Fest oppskrift',
+                  onPressed: widget.canMutate && !_isSaving ? _togglePinned : null,
+                  color: _isPinned ? Colors.red : null,
+                  icon: Icon(_isPinned ? Icons.push_pin : Icons.push_pin_outlined),
                 ),
-                const SizedBox(width: 6),
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: widget.canMutate ? _toggleFavorite : null,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.star,
-                      size: 18,
-                      color: _isFavorite
-                          ? Colors.amber
-                          : Theme.of(context).iconTheme.color?.withOpacity(0.30),
-                    ),
+                IconButton(
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(48),
+                    visualDensity: VisualDensity.standard,
                   ),
+                  tooltip: _isFavorite ? 'Fjern favoritt' : 'Legg til favoritt',
+                  onPressed: widget.canMutate && !_isSaving ? _toggleFavorite : null,
+                  color: _isFavorite ? Colors.amber.shade800 : null,
+                  icon: Icon(_isFavorite ? Icons.star : Icons.star_border),
                 ),
-                const SizedBox(width: 6),
                 SizedBox(
                   width: 14,
                   height: 14,
@@ -1576,13 +1564,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
             if (_recipe.servings != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
-                child: Text(
-                      currentServings == null
-                      ? 'Porsjoner: ${_recipe.servings}'
-                      : currentServings == _recipe.servings
-                          ? 'Porsjoner: $currentServings'
-                          : 'Porsjoner: $currentServings (opprinnelig: ${_recipe.servings})',
-                  style: textTheme.bodyMedium,
+                child: OutlinedButton.icon(
+                  onPressed: _onTapScale,
+                  icon: const Icon(Icons.people_outline),
+                  label: Text(_scale.changed
+                      ? '$currentServings porsjoner · original ${_recipe.servings}'
+                      : '${_recipe.servings} porsjoner · juster'),
                 ),
               ),
             Text(
@@ -1609,10 +1596,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ),
                 ...ingredients.map(
                       (ingredient) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
                       _scale.ingredient(ingredient),
-                      style: textTheme.bodyMedium,
+                      style: textTheme.bodyLarge,
                     ),
                   ),
                 ),
@@ -1621,7 +1608,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
             const SizedBox(height: 24),
             Text(
-              'Steg',
+              'Fremgangsmåte',
               style: textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -1650,7 +1637,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         children: [
                           Text(
                             step.instruction,
-                            style: textTheme.bodyMedium,
+                            style: textTheme.bodyLarge?.copyWith(height: 1.45),
                           ),
                           if (step.notes != null &&
                               step.notes!.trim().isNotEmpty)

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../backend/quant_backend.dart';
 import 'recipe_edit_screen.dart';
+import '../models/recipe_source_url.dart';
+import '../api/api_exceptions.dart';
 import '../auth/auth_expired_handler.dart';
 
 
@@ -11,9 +13,13 @@ class ImportFromTextScreen extends StatefulWidget {
   const ImportFromTextScreen({
     super.key,
     this.embedded = false,
+    this.initialSourceUrl = '',
+    this.webRecipe = false,
   });
 
   final bool embedded;
+  final String initialSourceUrl;
+  final bool webRecipe;
 
   @override
   State<ImportFromTextScreen> createState() => _ImportFromTextScreenState();
@@ -21,7 +27,7 @@ class ImportFromTextScreen extends StatefulWidget {
 
 class _ImportFromTextScreenState extends State<ImportFromTextScreen> {
   final TextEditingController _textController = TextEditingController();
-  final TextEditingController _sourceUrlController = TextEditingController();
+  late final _sourceUrlController = TextEditingController(text: widget.initialSourceUrl);
   bool _isImporting = false;
 
   static const Color _backgroundColor = Color(0xfff7f4ef);
@@ -70,7 +76,9 @@ class _ImportFromTextScreenState extends State<ImportFromTextScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Lim inn en oppskrift fra en blogg, et dokument eller notater.',
+                              widget.webRecipe
+                                  ? 'Åpne oppskriften i nettleseren din. Kopier oppskriftsteksten hit, og legg gjerne ved kildelenken.'
+                                  : 'Lim inn en oppskrift fra en blogg, et dokument eller notater.',
                               style: textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: _textColor,
@@ -148,7 +156,7 @@ class _ImportFromTextScreenState extends State<ImportFromTextScreen> {
                         child: TextField(
                           controller: _sourceUrlController,
                           decoration: InputDecoration(
-                            labelText: 'Kilde-URL (valgfritt)',
+                            labelText: 'Kildelenke (valgfritt)',
                             hintText: 'https://example.com/recipe',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -275,6 +283,12 @@ Server med grønnsaker eller salat.''';
 
     try {
       final sourceUrl = _sourceUrlController.text.trim();
+      if (sourceUrl.isNotEmpty && !validRecipeUrl(sourceUrl)) {
+        throw ApiException('Bruk en gyldig offentlig http- eller https-lenke som kilde.');
+      }
+      if (rawText.length > 50000) {
+        throw ApiException('Teksten er for lang. Lim inn bare oppskriften.');
+      }
 
 
       final recipe = await quantBackend.importRecipeFromText(
@@ -297,9 +311,7 @@ Server med grønnsaker eller salat.''';
       if (handled) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Kunne ikke importere oppskriften. Prøv igjen.'),
-        ),
+        SnackBar(content: Text(recipeRequestMessage(e, 'Kunne ikke importere oppskriften. Prøv igjen.'))),
       );
     } finally {
 

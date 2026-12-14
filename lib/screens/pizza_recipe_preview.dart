@@ -14,26 +14,22 @@ Future<void> openPizzaRecipePreview(
     throw const FormatException('Logg inn og send oppskriften på nytt.');
   }
 
-  Future<void> ensureUnique() async {
-    final recipes = await quantBackend.getAllRecipes();
-    if (await tokenStore.getToken() != session) {
-      throw const FormatException('Kontoen er endret. Send oppskriften på nytt.');
-    }
-    if (PizzaRecipeTransfer.alreadyImported(draft, recipes)) {
-      throw const FormatException(
-        'Denne pizzaoppskriften er allerede importert.',
-      );
-    }
+  final account = await RecipeEditorAccount.load();
+  final recipes = await quantBackend.getAllRecipes();
+  if (account == null || await tokenStore.getToken() != session) {
+    throw const FormatException('Kunne ikke bekrefte mottakerkontoen.');
   }
-
-  await ensureUnique();
+  if (PizzaRecipeTransfer.alreadyImported(draft, recipes)) {
+    throw const FormatException('Denne pizzaoppskriften er allerede importert.');
+  }
   if (!context.mounted) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => RecipeEditScreen(
         recipe: draft,
         isImportReview: true,
-        beforeSave: ensureUnique,
+        pizzaTransfer: true,
+        account: account,
       ),
     ),
   );

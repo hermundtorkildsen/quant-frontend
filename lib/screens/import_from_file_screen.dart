@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../auth/auth_expired_handler.dart';
+import '../api/api_exceptions.dart';
 import '../backend/quant_backend.dart';
 import '../models/recipe.dart';
 import 'pizza_recipe_preview.dart';
@@ -49,7 +50,7 @@ class _ImportFromFileScreenState extends State<ImportFromFileScreen> {
       if (await maybeHandleAuthExpired(context, e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e is FormatException ? e.message : 'Import feilet: $e'),
+          content: Text(e is FormatException ? e.message : recipeRequestMessage(e, 'Kunne ikke importere filen. Prøv igjen.')),
         ),
       );
     } finally {

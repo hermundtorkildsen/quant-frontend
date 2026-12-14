@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../backend/quant_backend.dart';
+import '../auth/auth_expired_handler.dart';
+import '../api/api_exceptions.dart';
 import '../models/recipe.dart';
 import 'recipe_edit_screen.dart';
 
@@ -46,10 +48,10 @@ class _ImportFromImageScreenState extends State<ImportFromImageScreen> {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || await maybeHandleAuthExpired(context, e) || !mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Import feilet: $e')),
+        SnackBar(content: Text(recipeRequestMessage(e, 'Kunne ikke importere bildet. Prøv igjen.'))),
       );
     } finally {
       if (mounted) {

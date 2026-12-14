@@ -5,6 +5,9 @@ import '../models/recipe.dart';
 import 'my_recipes_screen.dart';
 import '../auth/auth_expired_handler.dart';
 import '../api/validation_exception.dart';
+import '../api/auth_exceptions.dart';
+import '../api/api_exceptions.dart';
+import '../models/pizza_recipe_transfer.dart';
 
 /// Screen for editing or creating a recipe.
 ///
@@ -15,11 +18,17 @@ class RecipeEditScreen extends StatefulWidget {
     required this.recipe,
     this.isImportReview = false,
     this.beforeSave,
+    this.pizzaTransfer = false,
+    this.account,
+    this.recoveredDraft,
   });
 
   final Recipe recipe;
   final bool isImportReview;
   final Future<void> Function()? beforeSave;
+  final bool pizzaTransfer;
+  final RecipeEditorAccount? account;
+  final RecipeEditorDraft? recoveredDraft;
 
   @override
   State<RecipeEditScreen> createState() => _RecipeEditScreenState();
@@ -36,12 +45,18 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   late List<_EditableStep> _editableSteps;
 
   final _formKey = GlobalKey<FormState>();
+  late final int _sessionRevision;
+  RecipeEditorAccount? _account;
+  Future<RecipeEditorAccount?>? _identity;
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
 
   @override
   void initState() {
     super.initState();
+    _sessionRevision = tokenStore.revision;
+    _account = widget.account;
+    _identity = _account == null ? _loadIdentity() : Future.value(_account);
     _titleController = TextEditingController(text: widget.recipe.title);
     _descriptionController =
         TextEditingController(text: widget.recipe.description ?? '');
@@ -77,7 +92,42 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
               notes: step.notes ?? '',
             ))
         .toList();
+
+    final draft = widget.recoveredDraft;
+    if (draft != null) {
+      _titleController.text = draft.title;
+      _descriptionController.text = draft.description;
+      _servingsController.text = draft.servings;
+      _imageUrlController.text = draft.image;
+      _tagsController.text = draft.tags;
+      _editableIngredients = draft._ingredients.map((row) => row.copy()).toList();
+      _editableSteps = draft._steps.map((row) => row.copy()).toList();
+      _hasUnsavedChanges = true;
+    }
   }
+
+  Future<RecipeEditorAccount?> _loadIdentity() async {
+    try {
+      final account = await RecipeEditorAccount.load();
+      if (tokenStore.revision == _sessionRevision) _account = account;
+      return _account;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  RecipeEditorDraft _snapshot() => RecipeEditorDraft._(
+        recipe: widget.recipe,
+        isImportReview: widget.isImportReview,
+        pizzaTransfer: widget.pizzaTransfer,
+        title: _titleController.text,
+        description: _descriptionController.text,
+        servings: _servingsController.text,
+        image: _imageUrlController.text,
+        tags: _tagsController.text,
+        ingredients: _editableIngredients.map((row) => row.copy()).toList(),
+        steps: _editableSteps.map((row) => row.copy()).toList(),
+      );
 
   @override
   void dispose() {
@@ -138,6 +188,9 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       ),
     );
 
+    if (shouldPop == true && widget.recoveredDraft != null && _account != null) {
+      recipeEditorDrafts.remove(_account!, widget.recoveredDraft!);
+    }
     return shouldPop ?? false;
   }
 
@@ -158,6 +211,14 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     });
 
     try {
+      if (tokenStore.revision != _sessionRevision) {
+        throw const FormatException('Kontoen er endret. Åpne oppskriften på nytt.');
+      }
+      final account = await _identity ?? await _loadIdentity();
+      if (!mounted) return;
+      if (tokenStore.revision != _sessionRevision) {
+        throw const FormatException('Kontoen er endret. Åpne oppskriften på nytt.');
+      }
       // Build ingredients from editable model
       final ingredients = _editableIngredients
           .map((editable) => Ingredient(
@@ -213,12 +274,14 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         description: _descriptionController.text.trim().isEmpty
             ? null
             : _descriptionController.text.trim(),
-        servings: int.tryParse(_servingsController.text.trim()) ?? 1,
+        servings: int.tryParse(_servingsController.text.trim()),
         ingredients: ingredients,
         steps: steps,
         metadata: metadata,
 
+        sharedFromUserId: widget.recipe.sharedFromUserId,
         sharedFromUsername: widget.recipe.sharedFromUsername,
+        sharedOriginalRecipeId: widget.recipe.sharedOriginalRecipeId,
 
         isFavorite: widget.recipe.isFavorite,
         isPinned: widget.recipe.isPinned,
@@ -231,12 +294,27 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         viewCount: widget.recipe.viewCount,
       );
 
+      if (widget.pizzaTransfer) {
+        if (account == null) {
+          throw const FormatException('Kunne ikke bekrefte kontoen. Prøv igjen.');
+        }
+        final recipes = await quantBackend.getAllRecipes();
+        if (PizzaRecipeTransfer.alreadyImported(widget.recipe, recipes)) {
+          throw const FormatException('Denne pizzaoppskriften er allerede importert.');
+        }
+      }
       await widget.beforeSave?.call();
       if (!mounted) return;
+      if (tokenStore.revision != _sessionRevision) {
+        throw const FormatException('Kontoen er endret. Åpne oppskriften på nytt.');
+      }
       final savedRecipe = await quantBackend.saveRecipe(updatedRecipe);
 
       if (!mounted) return;
 
+      if (account != null && widget.recoveredDraft != null) {
+        recipeEditorDrafts.remove(account, widget.recoveredDraft!);
+      }
       setState(() {
         _hasUnsavedChanges = false;
       });
@@ -253,8 +331,14 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       if (!mounted) return;
 
       // Auth expired → clear + send til login (samme som i MyRecipesScreen)
+      if (e is AuthExpiredException && _account != null) {
+        recipeEditorDrafts.save(_account!, _snapshot());
+        await handleAuthExpired(context,
+            message: 'Logg inn på samme konto for å fortsette med utkastet.');
+        return;
+      }
       final handled = await maybeHandleAuthExpired(context, e);
-      if (handled) return;
+      if (handled || !mounted) return;
 
       // Validation errors → vis pen melding
       if (e is ValidationException) {
@@ -266,7 +350,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e is FormatException ? e.message : 'Kunne ikke lagre oppskriften. Kontroller feltene og prøv igjen.'),
+          content: Text(e is FormatException ? e.message : recipeRequestMessage(e, 'Kunne ikke lagre oppskriften. Prøv igjen.')),
         ),
       );
     } finally {
@@ -328,7 +412,17 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.pizzaTransfer && _account != null) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.account_circle_outlined),
+                  title: Text('Lagrer til @${_account!.username}'),
+                  subtitle: const Text('Oppskriften lagres når du trykker Lagre.'),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
+                autofocus: widget.recipe.title.isEmpty && widget.recoveredDraft == null,
                 controller: _titleController,
                 decoration: const InputDecoration(
                   labelText: 'Tittel',
@@ -533,6 +627,10 @@ class _EditableIngredient {
     this.section,
   });
 
+  _EditableIngredient copy() => _EditableIngredient(
+        amount: amount, unit: unit, item: item, notes: notes, section: section,
+      );
+
   String amount;
   String unit;
   String item;
@@ -564,6 +662,36 @@ class _EditableIngredientWidget extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    initialValue: ingredient.item,
+                      decoration: const InputDecoration(
+                      labelText: 'Ingrediens',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (value) {
+                      onChanged(_EditableIngredient(
+                        amount: ingredient.amount,
+                        unit: ingredient.unit,
+                        item: value,
+                        notes: ingredient.notes,
+                        section: ingredient.section,
+                      ));
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: onDelete,
+                  tooltip: 'Slett',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -611,32 +739,6 @@ class _EditableIngredientWidget extends StatelessWidget {
                       ));
                     },
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    initialValue: ingredient.item,
-                      decoration: const InputDecoration(
-                      labelText: 'Ingrediens',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onChanged: (value) {
-                      onChanged(_EditableIngredient(
-                        amount: ingredient.amount,
-                        unit: ingredient.unit,
-                        item: value,
-                        notes: ingredient.notes,
-                        section: ingredient.section,
-                      ));
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: onDelete,
-                  tooltip: 'Slett',
                 ),
               ],
             ),
@@ -695,6 +797,10 @@ class _EditableStep {
   });
 
   final int stepNumber;
+  _EditableStep copy() => _EditableStep(
+        stepNumber: stepNumber, instruction: instruction, notes: notes,
+      );
+
   String instruction;
   String notes;
 }
@@ -795,3 +901,49 @@ String? normalizeSection(String? raw) {
 
   return s;
 }
+
+/// A verified identity from the existing /api/users/me contract.
+class RecipeEditorAccount {
+  const RecipeEditorAccount(this.email, this.username);
+  final String email;
+  final String username;
+
+  static Future<RecipeEditorAccount?> load() async {
+    final me = await quantBackend.getMe();
+    final email = (me['email'] as String?)?.trim().toLowerCase();
+    final username = (me['username'] as String?)?.trim();
+    if (email == null || email.isEmpty || username == null || username.isEmpty) return null;
+    return RecipeEditorAccount(email, username);
+  }
+}
+
+class RecipeEditorDraft {
+  RecipeEditorDraft._({
+    required this.recipe, required this.isImportReview, required this.pizzaTransfer,
+    required this.title, required this.description, required this.servings,
+    required this.image, required this.tags,
+    required List<_EditableIngredient> ingredients,
+    required List<_EditableStep> steps,
+  }) : _ingredients = ingredients, _steps = steps;
+
+  final Recipe recipe;
+  final bool isImportReview;
+  final bool pizzaTransfer;
+  final String title, description, servings, image, tags;
+  final List<_EditableIngredient> _ingredients;
+  final List<_EditableStep> _steps;
+}
+
+/// Only held for the lifetime of the process. Lookups require a freshly
+/// verified account, so switching accounts cannot display another user's draft.
+class RecipeEditorDrafts<T> {
+  final _drafts = <String, T>{};
+
+  void save(RecipeEditorAccount account, T draft) => _drafts[account.email] = draft;
+  T? forAccount(RecipeEditorAccount account) => _drafts[account.email];
+  void remove(RecipeEditorAccount account, T draft) {
+    if (identical(_drafts[account.email], draft)) _drafts.remove(account.email);
+  }
+}
+
+final recipeEditorDrafts = RecipeEditorDrafts<RecipeEditorDraft>();

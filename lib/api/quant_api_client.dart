@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'quant_api_dtos.dart';
 import 'auth_exceptions.dart';
+import 'api_exceptions.dart';
 import 'validation_exception.dart';
 
 /// HTTP client for communicating with the Quant Spring Boot backend API.
@@ -22,6 +23,12 @@ class QuantApiClient {
   final String baseUrl;
   final http.Client _http;
   final Future<String?> Function() _tokenProvider;
+
+  QuantApiClient forSession(String token) => QuantApiClient(
+        baseUrl: baseUrl,
+        tokenProvider: () async => token,
+        httpClient: _http,
+      );
 
   /// Get all recipes for the current user.
   ///
@@ -281,9 +288,7 @@ class QuantApiClient {
     _throwIfUnauthorized(response);
 
     if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception(
-        'Failed to import recipe: ${response.statusCode} ${response.reasonPhrase}',
-      );
+      throw _importFailure(response);
     }
 
     final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
@@ -291,6 +296,9 @@ class QuantApiClient {
   }
 
   Future<RecipeDto> importRecipeFromImage(File imageFile) async {
+    if (await imageFile.length() > 5 * 1024 * 1024) {
+      throw ApiException('Bildet er for stort. Velg et bilde på maks 5 MB.');
+    }
     final uri = Uri.parse('$baseUrl/api/recipes/import-image');
 
     final request = http.MultipartRequest('POST', uri);
@@ -311,9 +319,7 @@ class QuantApiClient {
     _throwIfUnauthorized(response);
 
     if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception(
-        'Failed to import recipe image: ${response.statusCode} ${response.reasonPhrase}',
-      );
+      throw _importFailure(response);
     }
 
     final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
@@ -324,6 +330,9 @@ class QuantApiClient {
   ///
   /// POST /api/recipes/import-file
   Future<RecipeDto> importRecipeFromFile(List<int> bytes, String filename) async {
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw ApiException('Filen er for stor. Velg en fil på maks 5 MB.');
+    }
     final uri = Uri.parse('$baseUrl/api/recipes/import-file');
 
     final request = http.MultipartRequest('POST', uri);
@@ -347,13 +356,42 @@ class QuantApiClient {
     _throwIfUnauthorized(response);
 
     if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception(
-        'Failed to import file: ${response.statusCode} ${response.reasonPhrase}',
-      );
+      throw _importFailure(response);
     }
 
     final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return RecipeDto.fromJson(json);
+  }
+
+  ApiException _importFailure(http.Response response) {
+    return switch (response.statusCode) {
+      400 => ApiException('Sjekk oppskriftsteksten, filen eller kildelenken.'),
+      413 => ApiException('Innholdet er for stort. Del opp teksten eller velg en mindre fil.'),
+      422 => ApiException('Mise kunne ikke lese oppskriften. Prøv med tydeligere tekst eller et skarpere bilde.'),
+      429 => _limitedImport(response),
+      502 || 503 || 504 => ApiException('Import er midlertidig utilgjengelig. Prøv igjen om litt.'),
+      _ => ApiException('Kunne ikke importere oppskriften. Prøv igjen.'),
+    };
+  }
+
+  ApiException _limitedImport(http.Response response) {
+    Object? code;
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map) code = decoded['error'];
+    } on FormatException {
+      // Also handle rate limits returned by the edge or an older backend.
+    }
+    final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+    final wait = seconds != null && seconds > 0 && seconds <= 60
+        ? ' Vent $seconds sekunder.'
+        : ' Prøv igjen senere.';
+    return ApiException(switch (code) {
+      'import_busy' => 'En import pågår.$wait',
+      'import_daily_limit' => 'Du har nådd importgrensen for de siste 24 timene.$wait',
+      'import_service_limit' => 'Mise har nådd den felles importgrensen.$wait',
+      _ => 'For mange importer på kort tid.$wait',
+    });
   }
 
   Future<Map<String, String>> _authHeaders({bool json = false}) async {
