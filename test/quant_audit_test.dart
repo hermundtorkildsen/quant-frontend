@@ -242,6 +242,7 @@ void main() {
       servings: 4,
       ingredients: [
         Ingredient(item: 'Tomat', amount: 100, unit: 'g', section: 'Saus'),
+        Ingredient(item: '2–3 ss olje', section: 'Saus'),
         Ingredient(item: 'Mel', amount: 200, unit: 'g', section: 'Bunn'),
       ],
       steps: [RecipeStep(step: 1, instruction: 'Stek pizzaen.')],
@@ -255,6 +256,29 @@ void main() {
     expect(find.text('2. '), findsNothing);
     await tap(t, find.text('Alternativ steking'));
     expect(find.text('Bruk stein.'), findsOneWidget);
+    await tap(t, find.text('Skaler'));
+    await tap(t, find.text('×2'));
+    await tap(t, find.text('Bruk'));
+    expect(find.text('200 g Tomat'), findsOneWidget);
+    expect(find.text('2–3 ss olje'), findsOneWidget);
+    expect(imported.servings, 4);
+    expect(imported.ingredients.first.amount, 100);
+
+    String? shared;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') shared = call.arguments['text'] as String;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await t.tap(find.byTooltip('Meny'));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Del som tekst'));
+    expect(shared, contains('200 g Tomat'));
+    expect(shared, contains('2–3 ss olje'));
+    expect(shared, contains('To pizzaer'));
+    expect(shared, contains('Alternativ steking'));
+    expect(shared!.indexOf('Saus'), lessThan(shared!.indexOf('Bunn')));
   });
 
   if (urlAudit.isNotEmpty) {
