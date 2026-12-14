@@ -40,11 +40,15 @@ const recipe = Recipe(
 );
 final calls = <http.Request>[];
 int failure = 0;
+Completer<http.Response>? urlResponse;
 Future<http.Response> respond(http.Request r) async {
   calls.add(r);
   if (failure != 0) return http.Response('{}', failure);
   final isOther = r.headers['Authorization'] == 'Bearer session-b';
   final path = r.url.path;
+  if (path == '/api/recipes/import-url' && urlResponse != null) {
+    return urlResponse!.future;
+  }
   final data = switch (path) {
     '/api/users/me' => {'username': isOther ? 'another' : 'admin', 'email': isOther ? 'b@example.test' : 'a@example.test', 'admin': false},
     '/api/shares/inbox' => [
@@ -53,6 +57,10 @@ Future<http.Response> respond(http.Request r) async {
     '/api/shares/inbox/count' => {'count': 1},
     '/api/recipes' when r.method == 'GET' => [recipe.toJson()],
     '/api/recipes' when r.method == 'POST' => jsonDecode(r.body),
+    '/api/recipes/import-url' => {...recipe.toJson(), 'metadata': {
+      'source_url': 'https://recipes.example/soup', 'import_method': 'url',
+    }},
+    '/api/recipes/import-url/confirm' => jsonDecode(r.body),
     '/api/auth/register' => {'token': 'fixture-only-value'},
     _ => recipe.toJson(),
   };
@@ -126,6 +134,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'quant_jwt': 'session-a'});
     calls.clear();
     failure = 0;
+    urlResponse = null;
   });
   test('registration does not log the response or session', () async {
     final old = debugPrint;
@@ -157,6 +166,62 @@ void main() {
     }
     expect(validRecipeUrl('https://example.test/recipe'), true);
   });
+  testWidgets('URL import fetches from the link and saves only the edited review', (t) async {
+    await launch(t, const ImportFromUrlScreen(initialUrl: ''));
+    await t.enterText(field('Oppskriftslenke'), 'https://recipes.example/soup');
+    await tap(t, find.text('Hent oppskrift'));
+    expect(find.text('Gjennomgå oppskrift'), findsOneWidget);
+    expect(field('Oppskriftslenke'), findsNothing);
+    expect(calls.where((r) => r.url.path.endsWith('/import-text')), isEmpty);
+    final fetch = calls.singleWhere((r) => r.url.path.endsWith('/import-url'));
+    expect(jsonDecode(fetch.body), {'url': 'https://recipes.example/soup'});
+    expect(calls.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
+    await t.enterText(field('Tittel'), 'Redigert suppe');
+    await tap(t, find.text('Lagre'));
+    final confirm = calls.singleWhere((r) => r.url.path.endsWith('/import-url/confirm'));
+    expect(jsonDecode(confirm.body)['title'], 'Redigert suppe');
+    expect(saves, isEmpty);
+  });
+
+  testWidgets('cancelled URL import ignores a late result', (t) async {
+    urlResponse = Completer<http.Response>();
+    await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/soup'));
+    await t.tap(find.text('Hent oppskrift'));
+    await t.pump();
+    expect(find.text('Avbryt import'), findsOneWidget);
+    await t.tap(find.text('Avbryt import'));
+    await t.pump();
+    urlResponse!.complete(http.Response(jsonEncode(recipe.toJson()), 200));
+    await t.pumpAndSettle();
+    expect(find.text('Hent oppskrift'), findsOneWidget);
+    expect(find.text('Gjennomgå oppskrift'), findsNothing);
+    expect(calls.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
+  });
+
+  testWidgets('unreachable site offers the existing text importer as a fallback', (t) async {
+    await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/soup'));
+    urlResponse = Completer<http.Response>()..complete(
+      http.Response('{"error":"recipe_site_blocked"}', 502),
+    );
+    await tap(t, find.text('Hent oppskrift'));
+    expect(find.text('Nettstedet lar ikke Mise hente oppskriften automatisk.'), findsOneWidget);
+    await tap(t, find.text('Importer fra tekst i stedet'));
+    expect(find.byType(ImportFromTextScreen), findsOneWidget);
+    expect(t.widget<TextField>(field('Kildelenke (valgfritt)')).controller!.text,
+        'https://recipes.example/soup');
+  });
+
+  testWidgets('duplicate URL shows a clear error and does not open review', (t) async {
+    await launch(t, const ImportFromUrlScreen(initialUrl: 'https://recipes.example/soup'));
+    urlResponse = Completer<http.Response>()..complete(
+      http.Response('{"error":"recipe_url_duplicate"}', 409),
+    );
+    await tap(t, find.text('Hent oppskrift'));
+    expect(find.textContaining('finnes allerede i Mine oppskrifter'), findsOneWidget);
+    expect(find.text('Gjennomgå oppskrift'), findsNothing);
+    expect(find.text('Importer fra tekst i stedet'), findsNothing);
+  });
+
   for (final status in [200, 401]) {
     test(
       'late response $status cannot expose data or sign out the next account',

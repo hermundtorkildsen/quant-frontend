@@ -19,6 +19,7 @@ class RecipeEditScreen extends StatefulWidget {
     this.isImportReview = false,
     this.beforeSave,
     this.pizzaTransfer = false,
+    this.urlImport = false,
     this.account,
     this.recoveredDraft,
   });
@@ -27,6 +28,7 @@ class RecipeEditScreen extends StatefulWidget {
   final bool isImportReview;
   final Future<void> Function()? beforeSave;
   final bool pizzaTransfer;
+  final bool urlImport;
   final RecipeEditorAccount? account;
   final RecipeEditorDraft? recoveredDraft;
 
@@ -120,6 +122,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         recipe: widget.recipe,
         isImportReview: widget.isImportReview,
         pizzaTransfer: widget.pizzaTransfer,
+        urlImport: widget.urlImport,
         title: _titleController.text,
         description: _descriptionController.text,
         servings: _servingsController.text,
@@ -308,7 +311,9 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       if (tokenStore.revision != _sessionRevision) {
         throw const FormatException('Kontoen er endret. Åpne oppskriften på nytt.');
       }
-      final savedRecipe = await quantBackend.saveRecipe(updatedRecipe);
+      final savedRecipe = widget.urlImport
+          ? await quantBackend.confirmUrlImport(updatedRecipe)
+          : await quantBackend.saveRecipe(updatedRecipe);
 
       if (!mounted) return;
 
@@ -919,7 +924,7 @@ class RecipeEditorAccount {
 
 class RecipeEditorDraft {
   RecipeEditorDraft._({
-    required this.recipe, required this.isImportReview, required this.pizzaTransfer,
+    required this.recipe, required this.isImportReview, required this.pizzaTransfer, required this.urlImport,
     required this.title, required this.description, required this.servings,
     required this.image, required this.tags,
     required List<_EditableIngredient> ingredients,
@@ -929,6 +934,7 @@ class RecipeEditorDraft {
   final Recipe recipe;
   final bool isImportReview;
   final bool pizzaTransfer;
+  final bool urlImport;
   final String title, description, servings, image, tags;
   final List<_EditableIngredient> _ingredients;
   final List<_EditableStep> _steps;

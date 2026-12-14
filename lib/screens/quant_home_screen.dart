@@ -82,6 +82,7 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
           recipe: original.recipe,
           isImportReview: original.isImportReview,
           pizzaTransfer: original.pizzaTransfer,
+          urlImport: original.urlImport,
           account: current,
           recoveredDraft: original,
         ),

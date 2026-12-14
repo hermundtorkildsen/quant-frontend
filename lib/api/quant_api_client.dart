@@ -273,6 +273,50 @@ class QuantApiClient {
   }
 
 
+  Future<RecipeDto> importRecipeFromUrl(String url) =>
+      _postUrlImport('import-url', {'url': url});
+
+  Future<RecipeDto> confirmUrlImport(RecipeDto dto) =>
+      _postUrlImport('import-url/confirm', dto.toJson());
+
+  Future<RecipeDto> _postUrlImport(String action, Map<String, dynamic> data) async {
+    final response = await _http.post(
+      Uri.parse('$baseUrl/api/recipes/$action'),
+      headers: await _authHeaders(json: true),
+      body: jsonEncode(data),
+    );
+    _throwIfUnauthorized(response);
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw _urlFailure(response);
+    }
+    return RecipeDto.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  ApiException _urlFailure(http.Response response) {
+    if (response.statusCode == 429) return _limitedImport(response, codeOverride: 'import_limit');
+    Object? code;
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map) code = body['error'];
+    } on FormatException {
+      // Gateways can return non-JSON bodies.
+    }
+    final message = switch (code) {
+      'recipe_url_invalid' => 'Mise kan bare hente oppskrifter fra offentlige HTTPS-lenker.',
+      'recipe_site_blocked' => 'Nettstedet lar ikke Mise hente oppskriften automatisk.',
+      'recipe_site_unavailable' => 'Mise fikk ikke kontakt med oppskriftssiden.',
+      'recipe_site_timeout' => 'Oppskriftssiden svarte ikke i tide.',
+      'recipe_page_too_large' => 'Oppskriftssiden er for stor til å importere.',
+      'recipe_not_found_on_page' => 'Mise fant ingen lesbar oppskrift med ingredienser og fremgangsmåte.',
+      'recipe_url_duplicate' => 'En oppskrift fra denne lenken finnes allerede i Mine oppskrifter.',
+      'recipe_url_busy' => 'Lenkeimport er opptatt. Prøv igjen om litt.',
+      _ when response.statusCode == 404 || response.statusCode == 405 =>
+        'Denne versjonen av Mise-backenden støtter ikke automatisk lenkeimport ennå.',
+      _ => _importFailure(response).message,
+    };
+    return ApiException(message, code: code is String ? code : null);
+  }
+
   /// Import a recipe from raw text using AI parsing.
   ///
   /// POST /api/recipes/import-text
@@ -374,7 +418,7 @@ class QuantApiClient {
     };
   }
 
-  ApiException _limitedImport(http.Response response) {
+  ApiException _limitedImport(http.Response response, {String? codeOverride}) {
     Object? code;
     try {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -391,7 +435,7 @@ class QuantApiClient {
       'import_daily_limit' => 'Du har nådd importgrensen for de siste 24 timene.$wait',
       'import_service_limit' => 'Mise har nådd den felles importgrensen.$wait',
       _ => 'For mange importer på kort tid.$wait',
-    });
+    }, code: codeOverride);
   }
 
   Future<Map<String, String>> _authHeaders({bool json = false}) async {

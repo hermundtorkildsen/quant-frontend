@@ -121,6 +121,17 @@ class QuantBackendHttp implements QuantBackend {
   }
 
   @override
+  Future<Recipe> importRecipeFromUrl(String url) => _guardAuth(
+        (api) async => _dtoToRecipe(await api.importRecipeFromUrl(url)),
+        isImport: true,
+      );
+
+  @override
+  Future<Recipe> confirmUrlImport(Recipe draft) => _guardAuth(
+        (api) async => _dtoToRecipe(await api.confirmUrlImport(_recipeToDto(draft))),
+      );
+
+  @override
   Future<Recipe> importRecipeFromImage(File imageFile) {
     return _guardAuth((api) async {
       final dto = await api.importRecipeFromImage(imageFile);

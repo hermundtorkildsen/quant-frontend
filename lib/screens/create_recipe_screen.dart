@@ -87,8 +87,8 @@ class CreateRecipeScreen extends StatelessWidget {
 
               _CreateActionCard(
                 icon: Icons.link_outlined,
-                title: 'Oppskrift fra nettside',
-                subtitle: 'Lim inn oppskriften og behold kildelenken.',
+                title: 'Importer fra URL',
+                subtitle: 'Hent oppskriften automatisk fra en lenke.',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(

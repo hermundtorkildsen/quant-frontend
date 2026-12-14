@@ -29,6 +29,8 @@ abstract class QuantBackend {
   /// Import a recipe from raw free text (and optional source URL).
   /// In production this would call an AI/parse endpoint on the backend.
   Future<Recipe> importRecipeFromText(String rawText, {String? sourceUrl});
+  Future<Recipe> importRecipeFromUrl(String url);
+  Future<Recipe> confirmUrlImport(Recipe draft);
   Future<Recipe> importRecipeFromImage(File imageFile);
   Future<Recipe> importRecipeFromFile(
       List<int> bytes,
@@ -78,6 +80,13 @@ class QuantBackendMock implements QuantBackend {
     // The UI will call saveRecipe() explicitly after user confirms.
     return await mockImportFromText(rawText, sourceUrl: sourceUrl?.trim());
   }
+
+  @override
+  Future<Recipe> importRecipeFromUrl(String url) =>
+      Future.error(UnsupportedError('URL import requires the Quant backend'));
+
+  @override
+  Future<Recipe> confirmUrlImport(Recipe draft) => saveRecipe(draft);
 
   @override
   Future<Recipe> importRecipeFromImage(File imageFile) {

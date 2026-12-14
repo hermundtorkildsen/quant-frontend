@@ -14,12 +14,10 @@ class ImportFromTextScreen extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.initialSourceUrl = '',
-    this.webRecipe = false,
   });
 
   final bool embedded;
   final String initialSourceUrl;
-  final bool webRecipe;
 
   @override
   State<ImportFromTextScreen> createState() => _ImportFromTextScreenState();
@@ -76,9 +74,7 @@ class _ImportFromTextScreenState extends State<ImportFromTextScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              widget.webRecipe
-                                  ? 'Åpne oppskriften i nettleseren din. Kopier oppskriftsteksten hit, og legg gjerne ved kildelenken.'
-                                  : 'Lim inn en oppskrift fra en blogg, et dokument eller notater.',
+                              'Lim inn en oppskrift fra en blogg, et dokument eller notater.',
                               style: textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: _textColor,
