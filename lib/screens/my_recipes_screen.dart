@@ -562,6 +562,7 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
                       TextButton(
                         onPressed: () {
                           setState(() {
+                            _searchDebounce?.cancel();
                             _searchQuery = '';
                             _selectedTag = null;
                             _originFilter = RecipeOriginFilter.all;
@@ -895,11 +896,24 @@ class _RecipeSearchBar extends StatelessWidget {
       textInputAction: TextInputAction.search,
       autocorrect: false,
       enableSuggestions: false,
-      decoration: const InputDecoration(
-        prefixIcon: Icon(Icons.search),
-            hintText: 'Søk i oppskrifter...',
-        border: OutlineInputBorder(),
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: 'Søk i oppskrifter...',
+        border: const OutlineInputBorder(),
         isDense: true,
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, child) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: 'Tøm søk',
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
+                ),
+        ),
       ),
       onChanged: onChanged,
     );
@@ -1367,6 +1381,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           steps: _recipe.steps,
           metadata: _recipe.metadata,
           sharedFromUsername: _recipe.sharedFromUsername,
+          sharedFromUserId: _recipe.sharedFromUserId,
+          sharedOriginalRecipeId: _recipe.sharedOriginalRecipeId,
           isFavorite: _recipe.isFavorite,
           isPinned: _recipe.isPinned,
           favoritedAt: _recipe.favoritedAt,
@@ -1791,15 +1807,18 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Future<void> _onTapEdit() async {
     final updated = await Navigator.of(context).push<Recipe>(
       MaterialPageRoute(
-        builder: (_) => RecipeEditScreen(recipe: _recipe),
+        builder: (_) => RecipeEditScreen(recipe: _recipe, returnToRecipe: true),
       ),
     );
 
     if (!mounted || updated == null) return;
 
     setState(() {
+      final servings = _scale.servings;
       _recipe = updated;
-      _scale = RecipeScale.original(_recipe);
+      _scale = _scale.changed && servings != null
+          ? RecipeScale.tryCreate(_recipe, servings) ?? RecipeScale.original(_recipe)
+          : RecipeScale.original(_recipe);
     });
   }
 

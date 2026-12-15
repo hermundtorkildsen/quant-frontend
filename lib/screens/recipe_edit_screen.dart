@@ -13,12 +13,12 @@ import '../models/pizza_recipe_transfer.dart';
 
 /// Screen for editing or creating a recipe.
 ///
-/// If [isImportReview] is true, the save button will be labeled "Save" instead of "Update".
 class RecipeEditScreen extends StatefulWidget {
   const RecipeEditScreen({
     super.key,
     required this.recipe,
     this.isImportReview = false,
+    this.returnToRecipe = false,
     this.beforeSave,
     this.pizzaTransfer = false,
     this.urlImport = false,
@@ -28,6 +28,7 @@ class RecipeEditScreen extends StatefulWidget {
 
   final Recipe recipe;
   final bool isImportReview;
+  final bool returnToRecipe;
   final Future<void> Function()? beforeSave;
   final bool pizzaTransfer;
   final bool urlImport;
@@ -331,6 +332,11 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         _hasUnsavedChanges = false;
       });
 
+      if (widget.returnToRecipe) {
+        Navigator.of(context).pop(savedRecipe);
+        return;
+      }
+
       // Navigate to recipe detail screen, replacing the edit screen
       // and clearing navigation history to prevent returning to import flow
       Navigator.of(context).pushAndRemoveUntil(
@@ -384,10 +390,13 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           title: Text(
             widget.isImportReview
                 ? 'Gjennomgå oppskrift'
-                : 'Rediger oppskrift',
+                : widget.recipe.title.isEmpty
+                    ? 'Ny oppskrift'
+                    : 'Rediger oppskrift',
           ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: () async {
               final shouldPop = await _onWillPop();
               if (shouldPop && mounted) {

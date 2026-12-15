@@ -13,6 +13,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:quant/auth/auth_api.dart';
+import 'package:quant/auth/login_screen.dart';
+import 'package:quant/auth/register_screen.dart';
 import 'package:quant/api/auth_exceptions.dart';
 import 'package:quant/backend/quant_backend.dart';
 import 'package:quant/screens/inbox_screen.dart';
@@ -167,6 +169,73 @@ void main() {
     }
     expect(validRecipeUrl('https://example.test/recipe'), true);
   });
+  testWidgets('edit and save returns to the filtered library from recipe detail', (t) async {
+    await launch(t, const MyRecipesScreen());
+    final search = find.byType(TextField).first;
+    await t.enterText(search, 'løk');
+    await t.pump(const Duration(milliseconds: 200));
+    await tap(t, find.text(recipe.title));
+    await tap(t, find.text('Skaler'));
+    await t.enterText(field('Porsjoner'), '20');
+    await tap(t, find.text('Bruk'));
+    await tap(t, find.text('Rediger'));
+    await t.enterText(field('Tittel'), 'Ny løksuppe');
+    await tap(t, find.text('Lagre'));
+    expect(find.text('Ny løksuppe'), findsOneWidget);
+    expect(find.text('20 porsjoner · original 4'), findsOneWidget);
+    expect(saves, hasLength(1));
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Mine oppskrifter'), findsOneWidget);
+    expect(t.widget<TextField>(search).controller!.text, 'løk');
+    expect(find.text('Ny løksuppe'), findsOneWidget);
+  });
+
+  testWidgets('clear recipe search restores the library', (t) async {
+    await launch(t, const MyRecipesScreen());
+    final search = find.byType(TextField).first;
+    await t.enterText(search, 'ingen treff');
+    await t.pump(const Duration(milliseconds: 200));
+    expect(find.text(recipe.title), findsNothing);
+    await tap(t, find.byTooltip('Tøm søk'));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(t.widget<TextField>(search).controller!.text, isEmpty);
+    expect(find.text(recipe.title), findsOneWidget);
+  });
+
+  testWidgets('sign-in and registration stay scrollable with the keyboard and large text', (t) async {
+    await launch(t, const LoginScreen());
+    t.view.physicalSize = const Size(320, 540);
+    t.view.viewInsets = const FakeViewPadding(bottom: 270);
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.view.resetViewInsets);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.scrollUntilVisible(
+      find.text('Opprett konto'),
+      90,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tap(t, find.text('Opprett konto'));
+    expect(find.byType(RegisterScreen), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.scrollUntilVisible(
+      find.text('Tilbake til innlogging'),
+      90,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tap(t, find.text('Tilbake til innlogging'));
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('URL import fetches from the link and saves only the edited review', (t) async {
     await launch(t, const ImportFromUrlScreen(initialUrl: ''));
     await t.enterText(field('Oppskriftslenke'), 'https://recipes.example/soup');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../backend/quant_backend.dart';
+import '../api/api_exceptions.dart';
 import '../screens/quant_home_screen.dart';
 import 'auth_api.dart';
 import 'auth_service.dart';
@@ -52,10 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await _auth.login(
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
+      await _auth.login(_emailController.text.trim(), _passwordController.text);
 
       if (!mounted) return;
 
@@ -63,7 +61,14 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const QuantHomeScreen()),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(
+          () => _error = recipeRequestMessage(
+            e,
+            'Kunne ikke logge inn. Prøv igjen.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -73,56 +78,57 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Logg inn')),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-post'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Passord (min 10 tegn)',
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'E-post'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Passord'),
+          ),
+          const SizedBox(height: 16),
+
+          if (_error != null) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-            const SizedBox(height: 16),
-
-            if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-              const SizedBox(height: 8),
-            ],
-
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _loading ? null : _doLogin,
-                child: _loading
-                    ? const Text('...')
-                    : const Text('Logg inn'),
-              ),
-            ),
-
             const SizedBox(height: 8),
-
-            TextButton(
-              onPressed: _loading
-                  ? null
-                  : () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const RegisterScreen(),
-                  ),
-                );
-              },
-              child: const Text('Opprett konto'),
-            ),
           ],
-        ),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _loading ? null : _doLogin,
+              child: _loading
+                  ? const Text('Logger inn …')
+                  : const Text('Logg inn'),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          TextButton(
+            onPressed: _loading
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                    );
+                  },
+            child: const Text('Opprett konto'),
+          ),
+        ],
       ),
     );
   }
