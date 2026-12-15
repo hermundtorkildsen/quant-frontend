@@ -127,12 +127,12 @@ class RecipeActionButtons extends StatelessWidget {
         OutlinedButton.icon(
           onPressed: onScale,
           icon: const Icon(Icons.scale_outlined),
-          label: const Text('Skaler'),
+          label: const Text('Endre porsjoner'),
         ),
         OutlinedButton.icon(
           onPressed: onConvert,
           icon: const Icon(Icons.swap_horiz),
-          label: const Text('Konverter'),
+          label: const Text('Bytt måleenheter'),
         ),
       ],
     );
@@ -575,7 +575,7 @@ class _MyRecipesScreenState extends State<MyRecipesScreen> {
                     ],
                     if (filtered.isEmpty)
                       Text(
-                        'Ingen oppskrifter matcher filtrene dine.',
+                        'Ingen oppskrifter passer med søket eller filtrene.',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     const SizedBox(height: 12),
@@ -1469,7 +1469,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 onPressed: _toggleKeepScreenOn,
               ),
               PopupMenuButton<_RecipeMenuAction>(
-                tooltip: 'Meny',
+                tooltip: 'Oppskriftsvalg',
                 onSelected: (action) async {
                   switch (action) {
                     case _RecipeMenuAction.shareInApp:
@@ -1492,7 +1492,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 itemBuilder: (context) => [
                   PopupMenuItem(
                     value: _RecipeMenuAction.shareInApp,
-                    child: Text(_scale.changed ? 'Del original i app' : 'Del i app'),
+                    child: Text(_scale.changed ? 'Del originalen i Mise' : 'Del i Mise'),
                   ),
                   const PopupMenuItem(
                     value: _RecipeMenuAction.shareAsText,
@@ -1500,7 +1500,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ),
                   PopupMenuItem(
                     value: _RecipeMenuAction.duplicate,
-                    child: Text(_scale.changed ? 'Dupliser original' : 'Dupliser'),
+                    child: Text(_scale.changed ? 'Lag en kopi av originalen' : 'Lag en kopi'),
                   ),
                   const PopupMenuDivider(),
                   const PopupMenuItem(
@@ -1787,7 +1787,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     if ((_recipe.servings ?? 0) <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Denne oppskriften har ingen baseporsjoner satt for skalering ennå.'),
+          content: Text('Legg inn antall porsjoner på oppskriften for å kunne justere mengdene.'),
         ),
       );
       return;
@@ -2039,7 +2039,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final targetSystem = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Konverter enheter'),
+        title: const Text('Bytt måleenheter'),
         content: const Text('Velg målesystem:'),
         actions: [
           TextButton(
@@ -2347,7 +2347,7 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 12),
 
             Text(
-              'Lag din første oppskrift, importer, eller bruk et verktøy.',
+              'Skriv en oppskrift selv, hent en du har funnet, eller bruk en kalkulator.',
               style: textTheme.bodyMedium?.copyWith(
                 color: textTheme.bodyMedium?.color?.withOpacity(0.7),
               ),
@@ -2357,8 +2357,8 @@ class _EmptyState extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.edit_outlined,
-              title: 'Lag manuelt',
-              subtitle: 'Start med en tom oppskrift.',
+              title: 'Skriv selv',
+              subtitle: 'Legg inn ingredienser og fremgangsmåte.',
               onTap: () => _createNewRecipe(context),
             ),
             const SizedBox(height: 12),
@@ -2380,8 +2380,8 @@ class _EmptyState extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.link_outlined,
-              title: 'Importer fra URL',
-              subtitle: 'Hent oppskrift fra en lenke.',
+              title: 'Importer fra lenke',
+              subtitle: 'Lim inn lenken til en oppskrift på nett.',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -2395,7 +2395,7 @@ class _EmptyState extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.calculate_outlined,
-              title: 'Lag fra verktøy',
+              title: 'Lag med en kalkulator',
               subtitle: 'Bruk kalkulator og lagre resultatet.',
               onTap: () => _openTools(context),
             ),

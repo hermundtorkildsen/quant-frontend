@@ -60,7 +60,7 @@ class _ScaleRecipeDialogState extends State<ScaleRecipeDialog> {
     }
 
     return AlertDialog(
-      title: const Text('Skaler oppskrift'),
+      title: const Text('Endre porsjoner'),
       scrollable: true,
       content: SizedBox(
         width: 320,
@@ -68,7 +68,7 @@ class _ScaleRecipeDialogState extends State<ScaleRecipeDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Original: $base ${base == 1 ? 'porsjon' : 'porsjoner'}. Oppskriften lagres ikke på nytt.',
+              'Originalen er for $base ${base == 1 ? 'porsjon' : 'porsjoner'}. Endringen gjelder bare mengdene du ser.',
             ),
             const SizedBox(height: 16),
             Row(
@@ -141,7 +141,7 @@ class _ScaleRecipeDialogState extends State<ScaleRecipeDialog> {
         ),
         FilledButton(
           onPressed: scale == null ? null : apply,
-          child: const Text('Bruk'),
+          child: const Text('Vis mengder'),
         ),
       ],
     );

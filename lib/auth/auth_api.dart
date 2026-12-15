@@ -73,7 +73,17 @@ class AuthApi {
 
         if (msg is String && msg.trim().isNotEmpty) {
           return ApiException(
-            msg,
+            switch (msg) {
+              'Invalid credentials' || 'Invalid email or password' =>
+                'Feil e-post eller passord.',
+              'Invalid username' =>
+                'Skriv inn et gyldig brukernavn.',
+              'Username already taken' =>
+                'Brukernavnet er opptatt. Velg et annet.',
+              'Email already in use' =>
+                'E-postadressen er allerede i bruk. Prøv å logge inn.',
+              _ => msg,
+            },
             code: code is String ? code : null,
           );
         }

@@ -60,7 +60,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (!RegExp(r'^[a-z0-9_]{3,20}$').hasMatch(username)) {
         throw ApiException(
-          'Brukernavn må være 3–20 tegn og kun a-z, 0-9 eller _.',
+          'Bruk 3–20 tegn. Du kan bruke a–z, tall og understrek.',
         );
       }
       if (password.length < 10) {
@@ -113,7 +113,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           TextField(
             controller: _usernameController,
             decoration: const InputDecoration(
-              labelText: 'Brukernavn (3–20, a-z 0-9 _)',
+              labelText: 'Brukernavn',
+              helperText: '3–20 tegn. Bruk a–z, tall eller understrek.',
             ),
           ),
           const SizedBox(height: 16),

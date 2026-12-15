@@ -37,8 +37,8 @@ class CreateRecipeScreen extends StatelessWidget {
           children: [
             _CreateActionCard(
               icon: Icons.edit_outlined,
-              title: 'Lag manuelt',
-              subtitle: 'Start med en tom oppskrift.',
+              title: 'Skriv selv',
+              subtitle: 'Legg inn ingredienser og fremgangsmåte.',
               onTap: () => _createManual(context),
             ),
             const SizedBox(height: 12),
@@ -59,8 +59,8 @@ class CreateRecipeScreen extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.link_outlined,
-              title: 'Importer fra URL',
-              subtitle: 'Hent oppskriften automatisk fra en lenke.',
+              title: 'Importer fra lenke',
+              subtitle: 'Lim inn lenken til en oppskrift på nett.',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -73,8 +73,8 @@ class CreateRecipeScreen extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.upload_file_outlined,
-              title: 'Last opp fil',
-              subtitle: 'Last opp PDF, Word eller tekstfil.',
+              title: 'Importer fra fil',
+              subtitle: 'Velg en PDF-, Word- eller tekstfil.',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -88,7 +88,7 @@ class CreateRecipeScreen extends StatelessWidget {
             _CreateActionCard(
               icon: Icons.image_outlined,
               title: 'Importer fra bilde',
-              subtitle: 'Velg et bilde og importer oppskriften.',
+              subtitle: 'Velg et bilde av en oppskrift.',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -101,7 +101,7 @@ class CreateRecipeScreen extends StatelessWidget {
 
             _CreateActionCard(
               icon: Icons.calculate_outlined,
-              title: 'Lag fra verktøy',
+              title: 'Lag med en kalkulator',
               subtitle: 'Bruk kalkulator og lagre resultatet.',
               onTap: () {
                 Navigator.of(context).push(

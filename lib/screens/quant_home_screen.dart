@@ -192,6 +192,7 @@ class _QuantHomeScreenState extends State<QuantHomeScreen> {
           // logout-knappen din (som før)
           IconButton(
             icon: const Icon(Icons.logout),
+            tooltip: 'Logg ut',
             onPressed: () async {
               await tokenStore.clear();
               if (!context.mounted) return;
@@ -335,7 +336,7 @@ class _MainActions extends StatelessWidget {
         const SizedBox(height: 16),
         _ActionCard(
           title: 'Lag ny oppskrift',
-          subtitle: 'Manuelt, import eller fra verktøy.',
+          subtitle: 'Skriv selv eller hent en oppskrift.',
           icon: Icons.add_circle_outline,
           isPrimary: true,
           onTap: () {

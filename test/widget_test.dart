@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quant/auth/auth_gate.dart';
+import 'package:quant/main.dart';
 import 'package:quant/models/recipe.dart';
 import 'package:quant/models/recipe_scale.dart';
 import 'package:quant/screens/my_recipes_screen.dart';
@@ -20,6 +22,16 @@ const recipe = Recipe(
 );
 
 void main() {
+  testWidgets('Mise localizes standard navigation actions to Bokmål', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const QuantApp());
+    final context = tester.element(find.byType(AuthGate));
+
+    expect(Localizations.localeOf(context).languageCode, 'nb');
+    expect(MaterialLocalizations.of(context).backButtonTooltip, 'Tilbake');
+  });
+
   testWidgets(
     'One-serving recipe passes both old limits and cancellation preserves the display',
     (tester) async {
@@ -38,12 +50,12 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap('Skaler');
+      await tap('Endre porsjoner');
       await tester.enterText(find.byType(TextField), '10001');
       await tester.pump();
-      await tap('Bruk');
+      await tap('Vis mengder');
       expect(find.text('2500,25 g Pepper'), findsOneWidget);
-      await tap('Skaler');
+      await tap('Endre porsjoner');
       await tap('×2');
       await tap('Avbryt');
       expect(find.text('2500,25 g Pepper'), findsOneWidget);
@@ -128,7 +140,7 @@ void main() {
       }
 
       final input = find.byType(TextField);
-      await tap('Skaler');
+      await tap('Endre porsjoner');
       for (final draft in [
         '',
         '0',
@@ -141,7 +153,7 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<FilledButton>(find.widgetWithText(FilledButton, 'Bruk'))
+              .widget<FilledButton>(find.widgetWithText(FilledButton, 'Vis mengder'))
               .onPressed,
           isNull,
         );
@@ -153,13 +165,13 @@ void main() {
       expect(tester.widget<TextField>(input).controller!.text, '21');
       await tester.tap(find.byTooltip('Én porsjon mindre'));
       await tester.pump();
-      await tap('Bruk');
+      await tap('Vis mengder');
       expect(find.text('20 porsjoner · original 4'), findsOneWidget);
       expect(find.text('502,5 g Mel'), findsOneWidget);
       expect(find.text('0,0006 g Gjær'), findsOneWidget);
       expect(find.text(RecipeScale.instructionsNotice), findsOneWidget);
       expect(find.text(recipe.steps.single.instruction), findsOneWidget);
-      await tap('Konverter');
+      await tap('Bytt måleenheter');
       await tap('Konverter til metrisk');
       expect(find.text('18 dl Vann'), findsOneWidget);
       Navigator.of(tester.element(find.text('18 dl Vann'))).pop();
@@ -175,15 +187,15 @@ void main() {
       addTearDown(
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
-      await tester.tap(find.byTooltip('Meny'));
+      await tester.tap(find.byTooltip('Oppskriftsvalg'));
       await tester.pumpAndSettle();
       await tap('Del som tekst');
       expect(shared, contains('Porsjoner: 20'));
       expect(shared, contains('502,5 g Mel'));
       expect(shared, contains(RecipeScale.instructionsNotice));
-      await tap('Skaler');
+      await tap('Endre porsjoner');
       await tap('Original');
-      await tap('Bruk');
+      await tap('Vis mengder');
       expect(find.text('100,5 g Mel'), findsOneWidget);
       expect(find.text('4 porsjoner · juster'), findsOneWidget);
       expect(recipe.servings, 4);

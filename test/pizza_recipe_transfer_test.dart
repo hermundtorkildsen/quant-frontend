@@ -22,7 +22,7 @@ void main() {
         },
       ],
       'instructions': ['Bland fordeigen.'],
-      'metadata': {'style': 'Pizza', 'method': 'poolish', 'ball_count': 4},
+      'metadata': {'style': 'Pizza', 'method': 'poolish', 'ball_count': 4, 'hydration_percent': 65.02293577981652},
     },
   };
   List<int> encode(Map<String, Object?> input) =>
@@ -33,6 +33,7 @@ void main() {
     expect(draft.id, isNot(transfer));
     expect(draft.id, isNot('existing-quant-recipe-id'));
     expect(draft.servings, 4);
+    expect(draft.description, contains('Hydrering 65,0 %'));
     expect(draft.ingredients.single.amount, 0.123456789);
     expect(draft.ingredients.single.section, 'Fordeig');
     expect(draft.steps.single.instruction, 'Bland fordeigen.');

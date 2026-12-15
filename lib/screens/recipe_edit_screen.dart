@@ -74,12 +74,6 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     _tagsController = TextEditingController(
         text: (widget.recipe.metadata?.categories ?? []).join(', '));
 
-    // Add listeners to track changes
-    _titleController.addListener(_markAsChanged);
-    _descriptionController.addListener(_markAsChanged);
-    _servingsController.addListener(_markAsChanged);
-    _imageUrlController.addListener(_markAsChanged);
-    _tagsController.addListener(_markAsChanged);
 
     _editableIngredients = widget.recipe.ingredients
         .map((ing) => _EditableIngredient(
@@ -141,11 +135,6 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
   @override
   void dispose() {
-    _titleController.removeListener(_markAsChanged);
-    _descriptionController.removeListener(_markAsChanged);
-    _servingsController.removeListener(_markAsChanged);
-    _imageUrlController.removeListener(_markAsChanged);
-    _tagsController.removeListener(_markAsChanged);
     _titleController.dispose();
     _descriptionController.dispose();
     _servingsController.dispose();
@@ -154,7 +143,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     super.dispose();
   }
 
-  void _markAsChanged() {
+  void _markAsChanged(String _) {
     if (!_hasUnsavedChanges) {
       setState(() {
         _hasUnsavedChanges = true;
@@ -181,9 +170,9 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     final shouldPop = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Forkast endringer?'),
+        title: const Text('Gå tilbake uten å lagre?'),
         content: const Text(
-          'Du har ulagrede endringer. Vil du forkaste dem?',
+          'Endringene dine går tapt hvis du går tilbake nå.',
         ),
         actions: [
           TextButton(
@@ -192,7 +181,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Forkast'),
+            child: const Text('Forkast endringer'),
           ),
         ],
       ),
@@ -437,14 +426,15 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.account_circle_outlined),
-                  title: Text('Lagrer til @${_account!.username}'),
-                  subtitle: const Text('Oppskriften lagres når du trykker Lagre.'),
+                  title: Text('Du er logget inn som @${_account!.username}'),
+                  subtitle: const Text('Trykk Lagre for å legge oppskriften på denne kontoen.'),
                 ),
                 const SizedBox(height: 12),
               ],
               TextFormField(
                 autofocus: widget.recipe.title.isEmpty && widget.recoveredDraft == null,
                 controller: _titleController,
+                onChanged: _markAsChanged,
                 decoration: const InputDecoration(
                   labelText: 'Tittel',
                   border: OutlineInputBorder(),
@@ -459,6 +449,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _descriptionController,
+                onChanged: _markAsChanged,
                 decoration: const InputDecoration(
                   labelText: 'Beskrivelse',
                   border: OutlineInputBorder(),
@@ -502,6 +493,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _servingsController,
+                      onChanged: _markAsChanged,
                       decoration: const InputDecoration(
                         labelText: 'Porsjoner',
                         border: OutlineInputBorder(),
@@ -523,8 +515,9 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _imageUrlController,
+                      onChanged: _markAsChanged,
                       decoration: const InputDecoration(
-                        labelText: 'Bilde-URL',
+                        labelText: 'Lenke til bilde',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -534,10 +527,11 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _tagsController,
+                onChanged: _markAsChanged,
                 decoration: const InputDecoration(
-                  labelText: 'Tagger (kommaseparert)',
+                  labelText: 'Tagger',
                   border: OutlineInputBorder(),
-                  helperText: 'f.eks. Pizza, Deig, Italiensk',
+                  helperText: 'Skill taggene med komma. For eksempel pizza, deig, italiensk.',
                 ),
               ),
               const SizedBox(height: 24),

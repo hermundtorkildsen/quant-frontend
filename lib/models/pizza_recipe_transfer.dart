@@ -80,7 +80,7 @@ class PizzaRecipeTransfer {
         style.trim(),
       if (methodLabel != null) methodLabel,
       if (hydration is num && hydration.isFinite && !quantitiesEdited)
-        'Hydrering: $hydration %',
+        'Hydrering ${hydration.toStringAsFixed(1).replaceFirst('.', ',')} %',
     ];
     final random = Random.secure();
     final id = List.generate(

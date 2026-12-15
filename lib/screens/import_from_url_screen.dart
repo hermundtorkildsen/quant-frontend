@@ -132,9 +132,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
     final body = ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Importer fra URL', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text('Lim inn lenken til oppskriften. Mise henter ingredienser og fremgangsmåte, og du kan sjekke alt før du lagrer.'),
+        const Text('Lim inn lenken til oppskriften. Se over ingrediensene og fremgangsmåten før du lagrer.'),
         const SizedBox(height: 16),
         TextField(
           controller: _url,
@@ -172,7 +170,7 @@ class _ImportFromUrlScreenState extends State<ImportFromUrlScreen> {
       ],
     );
     return widget.embedded ? body : Scaffold(
-      appBar: AppBar(title: const Text('Importer oppskrift')),
+      appBar: AppBar(title: const Text('Importer fra lenke')),
       body: SafeArea(child: body),
     );
   }

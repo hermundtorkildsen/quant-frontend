@@ -171,7 +171,7 @@ class _InboxScreenState extends State<InboxScreen> {
                 child: const Text('Kunne ikke hente delinger. Prøv igjen'),
               ))
             : _shares.isEmpty
-            ? const Center(child: Text("Ingen delte oppskrifter akkurat nå."))
+            ? const Center(child: Text("Ingen har sendt deg en oppskrift ennå."))
             : ListView.builder(
           itemCount: _shares.length,
           itemBuilder: (context, index) {
@@ -191,7 +191,7 @@ class _InboxScreenState extends State<InboxScreen> {
                     Icon(Icons.check, color: Colors.green.shade700),
                     const SizedBox(width: 8),
                     Text(
-                      "Aksepter",
+                      "Lagre",
                       style: TextStyle(color: Colors.green.shade700),
                     ),
                   ],

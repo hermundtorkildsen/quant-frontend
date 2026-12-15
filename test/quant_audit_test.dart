@@ -17,6 +17,7 @@ import 'package:quant/auth/login_screen.dart';
 import 'package:quant/auth/register_screen.dart';
 import 'package:quant/api/auth_exceptions.dart';
 import 'package:quant/backend/quant_backend.dart';
+import 'package:quant/screens/create_recipe_screen.dart';
 import 'package:quant/screens/inbox_screen.dart';
 import 'package:quant/screens/quant_home_screen.dart';
 import 'package:quant/api/api_exceptions.dart';
@@ -139,6 +140,56 @@ void main() {
     failure = 0;
     urlResponse = null;
   });
+  test('sign-in and registration errors use Bokmål and retain the error code', () async {
+    final api = AuthApi(
+      baseUrl: 'https://example.test',
+      httpClient: MockClient((request) async => http.Response(jsonEncode({
+        'error': 'validation_error',
+        'message': request.url.path.endsWith('/login')
+            ? 'Invalid credentials'
+            : 'Email already in use',
+      }), 400)),
+    );
+    await expectLater(
+      api.login(email: 'a@example.test', password: 'synthetic'),
+      throwsA(isA<ApiException>()
+          .having((e) => e.message, 'message', 'Feil e-post eller passord.')
+          .having((e) => e.code, 'code', 'validation_error')),
+    );
+    await expectLater(
+      api.register(email: 'a@example.test', password: 'synthetic', username: 'tester'),
+      throwsA(isA<ApiException>().having(
+        (e) => e.message, 'message', 'E-postadressen er allerede i bruk. Prøv å logge inn.',
+      )),
+    );
+  });
+
+  testWidgets('leaving a new recipe warns only after editing', (t) async {
+    await launch(t, const CreateRecipeScreen());
+
+    await tap(t, find.text('Skriv selv'));
+    expect(find.byType(RecipeEditScreen), findsOneWidget);
+    await t.tap(field('Tittel'));
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(RecipeEditScreen), findsNothing);
+    expect(find.text('Gå tilbake uten å lagre?'), findsNothing);
+
+    await tap(t, find.text('Skriv selv'));
+    await t.enterText(field('Tittel'), 'Suppe');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Gå tilbake uten å lagre?'), findsOneWidget);
+    await tap(t, find.text('Avbryt'));
+    expect(find.text('Suppe'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(t, find.text('Forkast endringer'));
+    expect(find.byType(RecipeEditScreen), findsNothing);
+    expect(saves, isEmpty);
+  });
+
   test('registration does not log the response or session', () async {
     final old = debugPrint;
     final messages = <String>[];
@@ -175,9 +226,9 @@ void main() {
     await t.enterText(search, 'løk');
     await t.pump(const Duration(milliseconds: 200));
     await tap(t, find.text(recipe.title));
-    await tap(t, find.text('Skaler'));
+    await tap(t, find.text('Endre porsjoner'));
     await t.enterText(field('Porsjoner'), '20');
-    await tap(t, find.text('Bruk'));
+    await tap(t, find.text('Vis mengder'));
     await tap(t, find.text('Rediger'));
     await t.enterText(field('Tittel'), 'Ny løksuppe');
     await tap(t, find.text('Lagre'));
@@ -325,9 +376,9 @@ void main() {
     expect(find.text('2. '), findsNothing);
     await tap(t, find.text('Alternativ steking'));
     expect(find.text('Bruk stein.'), findsOneWidget);
-    await tap(t, find.text('Skaler'));
+    await tap(t, find.text('Endre porsjoner'));
     await tap(t, find.text('×2'));
-    await tap(t, find.text('Bruk'));
+    await tap(t, find.text('Vis mengder'));
     expect(find.text('200 g Tomat'), findsOneWidget);
     expect(find.text('2–3 ss olje'), findsOneWidget);
     expect(imported.servings, 4);
@@ -340,7 +391,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await t.tap(find.byTooltip('Meny'));
+    await t.tap(find.byTooltip('Oppskriftsvalg'));
     await t.pumpAndSettle();
     await tap(t, find.text('Del som tekst'));
     expect(shared, contains('200 g Tomat'));
@@ -501,7 +552,7 @@ void main() {
     (t) async {
       failure = 503;
       await launch(t, const InboxScreen());
-      expect(find.textContaining('Ingen delte'), findsNothing);
+      expect(find.textContaining('Ingen har sendt'), findsNothing);
       failure = 0;
       await tap(t, find.textContaining('Prøv igjen'));
       await tap(t, find.text('Fra Ada'));
@@ -511,7 +562,7 @@ void main() {
       failure = 0;
       await tap(t, find.text('Fra Ada'));
       await tap(t, find.widgetWithText(OutlinedButton, 'Avslå'));
-      expect(find.textContaining('Ingen delte'), findsOneWidget);
+      expect(find.textContaining('Ingen har sendt'), findsOneWidget);
     },
   );
   testWidgets(
@@ -566,8 +617,8 @@ void main() {
   ) async {
     await launch(t, const RecipeDetailScreen(recipe: recipe));
     Future<void> duplicate() async {
-      await tap(t, find.byTooltip('Meny'));
-      await tap(t, find.text('Dupliser'));
+      await tap(t, find.byTooltip('Oppskriftsvalg'));
+      await tap(t, find.text('Lag en kopi'));
       expect(find.text('Kopi av Suppe med løk'), findsOneWidget);
       expect(saves, isEmpty);
     }
@@ -586,12 +637,12 @@ void main() {
     t,
   ) async {
     await launch(t, const RecipeDetailScreen(recipe: recipe));
-    await tap(t, find.text('Skaler'));
+    await tap(t, find.text('Endre porsjoner'));
     await t.enterText(find.byType(TextField), '20');
-    await tap(t, find.text('Bruk'));
+    await tap(t, find.text('Vis mengder'));
     await capture(t, 'reading-after');
-    await tap(t, find.byTooltip('Meny'));
-    await tap(t, find.text('Del original i app'));
+    await tap(t, find.byTooltip('Oppskriftsvalg'));
+    await tap(t, find.text('Del originalen i Mise'));
     expect(find.text('Del originalen (4 porsjoner)'), findsOneWidget);
     expect(saves, isEmpty);
   });
@@ -623,7 +674,7 @@ void main() {
           ),
         );
         await tap(t, find.text('Open'));
-        expect(find.text('Lagrer til @admin'), findsOneWidget);
+        expect(find.text('Du er logget inn som @admin'), findsOneWidget);
         if (!change) await capture(t, 'pizza-review-after');
         expect(saves, isEmpty);
         await t.enterText(field('Tittel'), 'Min pizza');

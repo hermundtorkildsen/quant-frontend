@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:quant/screens/quant_home_screen.dart';
 import 'auth/login_screen.dart';
 import 'auth/auth_gate.dart';
@@ -23,7 +24,10 @@ class QuantApp extends StatelessWidget {
     );
 
     return MaterialApp(
-      title: 'Quant',
+      title: 'Mise',
+      locale: const Locale('nb', 'NO'),
+      supportedLocales: const [Locale('nb', 'NO')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: colorScheme,
         scaffoldBackgroundColor: _backgroundColor,
